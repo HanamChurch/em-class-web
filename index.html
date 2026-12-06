@@ -159,7 +159,7 @@ table.grid th:first-child, table.grid td:first-child { text-align: left; positio
 
 <script>
 'use strict';
-const APP_VERSION = '1.0.1';
+const APP_VERSION = '1.0.2';
 const SHARED_PATH = 'shared/class-data.json';
 const ROSTER_PATH = 'roster.json';
 
@@ -698,24 +698,25 @@ const MISSING = [
 ];
 function renderStudents() {
   const q = state.stuQuery.trim().toLowerCase();
+  // 이 반 학생 + 미분류 학생만 (미분류 방에서는 모두)
+  const groups = state.group === 'UNASSIGNED' ? CLASSES.map(c => c.id) : [state.group, 'UNASSIGNED'];
   let list = students().filter(s => state.stuInactive || s.active !== false)
-    .filter(s => state.stuAll || classOf(s) === state.group)
+    .filter(s => groups.includes(classOf(s)))
     .filter(s => !q || [s.nameKo, s.nameEn, s.school, s.phone].some(x => String(x || '').toLowerCase().includes(q)));
   const searched = list;
   const sel = state.missingOn ? MISSING.filter(m => state.missing.includes(m[0])) : [];
   if (sel.length) list = list.filter(s => sel.some(m => m[2](s)));
-  $('#hdr').innerHTML = header('학생', `${state.stuAll ? '전체' : className(state.group).ko} ${list.length}명`,
+  $('#hdr').innerHTML = header('학생', `${className(state.group).ko} ${list.length}명`,
     `<div class="search"><span>🔍</span><input id="stuSearch" placeholder="이름·학교·전화번호 검색" value="${esc(state.stuQuery)}"></div>`);
-  let html = `<div class="scroll-x"><button class="chip ${state.stuAll ? 'on' : ''}" data-stu="all">모든 반</button>
-    <button class="chip ${state.stuInactive ? 'on' : ''}" data-stu="inactive">비활성 포함</button>
+  let html = `<div class="scroll-x"><button class="chip ${state.stuInactive ? 'on' : ''}" data-stu="inactive">비활성 포함</button>
     <button class="chip ${state.missingOn ? 'on' : ''}" data-stu="missing">누락 정보</button></div>`;
   if (state.missingOn) html += `<div class="muted" style="margin:0 4px 4px">비어 있는 정보를 고르세요 (여러 개 고르면 하나라도 빈 학생)</div><div class="scroll-x">${MISSING.map(m =>
     `<button class="chip ${state.missing.includes(m[0]) ? 'on' : ''}" data-miss="${m[0]}">${m[1]} 없음 ${searched.filter(m[2]).length}</button>`).join('')}</div>`;
-  const groups = state.stuAll ? CLASSES.map(c => c.id) : [state.group];
+  const several = new Set(list.map(classOf)).size > 1;
   for (const g of groups) {
     const ls = list.filter(s => classOf(s) === g).sort((a, b) => cmp(displayName(a), displayName(b)));
     if (!ls.length) continue;
-    if (state.stuAll) html += `<h3 class="sec">${esc(className(g).ko)} · ${ls.length}명</h3>`;
+    if (several) html += `<h3 class="sec">${esc(className(g).ko)} · ${ls.length}명</h3>`;
     for (const s of ls) {
       const by = birthYear(s.birthDate);
       const info = [s.school, s.grade && s.grade + '학년', by && by + '년생', s.classOverride && className(s.classOverride).ko + ' (직접 지정)'].filter(Boolean).join(' · ');
