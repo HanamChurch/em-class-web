@@ -159,7 +159,7 @@ table.grid th:first-child, table.grid td:first-child { text-align: left; positio
 
 <script>
 'use strict';
-const APP_VERSION = '1.0.0';
+const APP_VERSION = '1.0.1';
 const SHARED_PATH = 'shared/class-data.json';
 const ROSTER_PATH = 'roster.json';
 
@@ -223,8 +223,7 @@ function classOf(st) { return CLASSES.some(c => c.id === st.classOverride) ? st.
 
 // ── 항목 (안드로이드 Category 와 같은 규칙) ─────────────────
 const T = { CHECK: 'CHECK', NUMBER: 'NUMBER', TEXT: 'TEXT', EV: 'EVANGELISM' };
-const isEtc = c => c.code === 'CUSTOM' && c.name.trim() === '기타';
-const fixedType = c => c.type === T.EV || isEtc(c) || c.code === 'NOTE';
+const fixedType = c => c.type === T.EV;
 function classTypeMap(c) {
   const m = {};
   String(c.classTypes || '').split(';').forEach(part => {
@@ -235,7 +234,7 @@ function classTypeMap(c) {
   return m;
 }
 function forGroup(c, g) { if (!g || fixedType(c)) return c; const o = classTypeMap(c)[g]; return o ? { ...c, type: o.type, points: o.points } : c; }
-function shownFor(c, g) { return g === 'UNASSIGNED' || isEtc(c) || !c.classes || String(c.classes).split(',').map(s => s.trim()).includes(g); }
+function shownFor(c, g) { return g === 'UNASSIGNED' || !c.classes || String(c.classes).split(',').map(s => s.trim()).includes(g); }
 const scored = c => c.type !== T.TEXT;
 
 // ── GitHub (bestWorshiper 와 같은 방식) ──────────────────────
