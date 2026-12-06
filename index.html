@@ -1,0 +1,902 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#16213E">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="EM CLASS">
+<meta name="robots" content="noindex">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" href="icon-192.png">
+<title>EM CLASS</title>
+<style>
+:root {
+  --navy: #16213E; --indigo: #3949AB; --bg: #F4F5FA; --card: #fff; --text: #1B1F2A; --sub: #5F6577;
+  --line: #E3E5EE; --primary: #3949AB; --primary-soft: #E8EAF6; --error: #C62828; --gold: #F5B700;
+  --safe-top: env(safe-area-inset-top, 0px); --safe-bottom: env(safe-area-inset-bottom, 0px);
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
+  font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", "Segoe UI", sans-serif; font-size: 15px; }
+button { font: inherit; color: inherit; border: 0; background: none; cursor: pointer; padding: 0; }
+input, textarea, select { font: inherit; color: inherit; }
+.hidden { display: none !important; }
+
+/* 첫 화면 */
+#intro { position: fixed; inset: 0; overflow-y: auto; color: #fff;
+  background: linear-gradient(180deg, #0B1638 0%, #2B2F7A 17%, #8A4F9E 27%, #F39C6B 34%, #FFD58A 40%, #241A3D 40.1%); }
+#intro .art { position: absolute; left: 0; top: 0; width: 100%; height: 100%; pointer-events: none; }
+#intro .inner { position: relative; max-width: 520px; margin: 0 auto; padding: calc(var(--safe-top) + 28px) 22px calc(var(--safe-bottom) + 28px); text-align: center; }
+#intro .logo { width: 96px; height: 96px; }
+#intro h1 { margin: 4px 0 4px; font-size: 38px; font-weight: 900; letter-spacing: .5px; }
+#intro .ver { opacity: .82; font-size: 14px; }
+#intro .pick { margin-top: 26px; text-align: left; display: grid; gap: 10px; }
+#intro .pick h2 { font-size: 16px; margin: 0 0 2px; }
+.class-btn { display: flex; align-items: center; gap: 14px; width: 100%; padding: 14px 18px; border-radius: 18px;
+  background: rgba(255,255,255,.14); border: 1px solid var(--c); color: #fff; text-align: left; backdrop-filter: blur(4px); }
+.class-btn .dot { width: 14px; height: 14px; border-radius: 50%; background: var(--c); flex: none; }
+.class-btn .nm { font-size: 19px; font-weight: 700; }
+.class-btn .en { font-size: 12px; opacity: .75; }
+.class-btn .n { margin-left: auto; color: var(--c); font-weight: 700; font-size: 16px; }
+#intro .gear { position: absolute; right: 10px; top: calc(var(--safe-top) + 10px); padding: 10px; z-index: 2; }
+#intro .note { margin-top: 18px; background: rgba(0,0,0,.35); border-radius: 14px; padding: 12px 14px; font-size: 14px; line-height: 1.5; text-align: left; }
+
+/* 앱 */
+#app { display: flex; flex-direction: column; height: 100%; }
+header { background: linear-gradient(120deg, var(--navy), var(--indigo)); color: #fff; padding: calc(var(--safe-top) + 12px) 16px 14px; }
+header .row { display: flex; align-items: center; gap: 8px; }
+header h1 { margin: 0; font-size: 22px; font-weight: 700; flex: 1; }
+header .sub { font-size: 12.5px; opacity: .78; margin-top: 2px; }
+.badge { font-size: 12px; font-weight: 700; padding: 3px 9px; border-radius: 10px; background: rgba(255,255,255,.18); white-space: nowrap; }
+.icon-btn { padding: 6px; display: inline-flex; }
+.icon-btn svg { width: 24px; height: 24px; fill: currentColor; }
+#sync { font-size: 12px; padding: 4px 16px; color: var(--sub); background: #fff; border-bottom: 1px solid var(--line); display: flex; gap: 8px; align-items: center; }
+#sync.err { color: var(--error); }
+#sync button { margin-left: auto; color: var(--primary); font-weight: 600; }
+main { flex: 1; overflow-y: auto; padding: 10px 12px calc(84px + var(--safe-bottom)); -webkit-overflow-scrolling: touch; }
+nav { position: fixed; left: 0; right: 0; bottom: 0; background: #fff; border-top: 1px solid var(--line); display: flex; padding-bottom: var(--safe-bottom); z-index: 5; }
+nav button { flex: 1; padding: 8px 0 7px; display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 11.5px; color: var(--sub); }
+nav button svg { width: 24px; height: 24px; fill: currentColor; }
+nav button.on { color: var(--primary); font-weight: 700; }
+nav button.on svg { background: var(--primary-soft); border-radius: 12px; padding: 2px 14px; width: 52px; }
+
+.card { background: var(--card); border-radius: 14px; box-shadow: 0 1px 2px rgba(20,30,60,.08); padding: 12px; margin-bottom: 8px; }
+.muted { color: var(--sub); font-size: 13px; }
+.err-text { color: var(--error); font-size: 13px; }
+.row { display: flex; align-items: center; gap: 8px; }
+.grow { flex: 1; min-width: 0; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { border: 1px solid #C5C9D6; border-radius: 9px; padding: 6px 11px; font-size: 13.5px; background: #fff; white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.chip.on { background: var(--primary-soft); border-color: var(--primary); color: var(--primary); font-weight: 600; }
+.chip.text { white-space: nowrap; max-width: 240px; }
+.scroll-x { display: flex; gap: 6px; overflow-x: auto; padding: 2px 0 6px; }
+.scroll-x .chip { flex: none; }
+.stu { display: flex; gap: 10px; }
+.avatar { width: 44px; height: 44px; border-radius: 50%; flex: none; background: var(--primary-soft); color: var(--primary); display: flex; align-items: center; justify-content: center; font-weight: 700; overflow: hidden; }
+.avatar img { width: 100%; height: 100%; object-fit: cover; }
+.name { font-weight: 700; font-size: 16px; }
+.name small { font-weight: 400; color: var(--sub); font-size: 12px; margin-left: 4px; }
+.pts { font-weight: 800; color: var(--primary); white-space: nowrap; }
+.stats { display: flex; gap: 8px; margin-top: 10px; }
+.stat { flex: 1; background: rgba(255,255,255,.14); border-radius: 12px; padding: 8px 10px; }
+.stat b { display: block; font-size: 20px; }
+.stat span { font-size: 12px; opacity: .8; }
+.datebar { display: flex; align-items: center; margin-top: 10px; background: rgba(255,255,255,.14); border-radius: 14px; }
+.datebar button { padding: 10px 14px; color: #fff; font-size: 18px; }
+.datebar .lbl { flex: 1; text-align: center; font-weight: 700; position: relative; }
+.datebar input[type=date], .datebar input[type=month] { position: absolute; inset: 0; opacity: 0; width: 100%; }
+.search { margin-top: 10px; display: flex; align-items: center; background: #fff; border-radius: 14px; padding: 0 12px; }
+.search input { border: 0; outline: 0; flex: 1; padding: 12px 6px; background: transparent; }
+.seg { display: flex; background: rgba(255,255,255,.14); border-radius: 12px; padding: 3px; margin-top: 10px; }
+.seg button { flex: 1; color: #fff; padding: 7px; border-radius: 10px; font-size: 14px; }
+.seg button.on { background: #fff; color: var(--navy); font-weight: 700; }
+h3.sec { font-size: 15px; margin: 14px 4px 6px; color: var(--primary); }
+table.grid { width: 100%; border-collapse: collapse; font-size: 13px; background: #fff; }
+table.grid th, table.grid td { border-bottom: 1px solid var(--line); padding: 6px 4px; text-align: center; white-space: nowrap; }
+table.grid th:first-child, table.grid td:first-child { text-align: left; position: sticky; left: 0; background: #fff; }
+.table-wrap { overflow-x: auto; border-radius: 12px; box-shadow: 0 1px 2px rgba(20,30,60,.08); }
+.rank { width: 30px; height: 30px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-weight: 800; background: var(--primary-soft); color: var(--primary); flex: none; }
+.rank.r1 { background: #F5B700; color: #fff; } .rank.r2 { background: #9EA7B8; color: #fff; } .rank.r3 { background: #C27C4E; color: #fff; }
+.champ { background: linear-gradient(120deg, #FFF4CC, #FFE08A); border-radius: 16px; padding: 14px; margin-bottom: 10px; display: flex; gap: 12px; align-items: center; }
+.champ .big { font-size: 22px; font-weight: 900; }
+.bar { height: 6px; border-radius: 3px; background: var(--primary); margin-top: 4px; }
+.fab { position: fixed; right: 16px; bottom: calc(76px + var(--safe-bottom)); background: var(--primary); color: #fff; border-radius: 16px; padding: 14px 18px; font-weight: 700; box-shadow: 0 4px 12px rgba(57,73,171,.35); z-index: 4; }
+.missing { color: var(--error); font-size: 12px; }
+
+/* 대화상자 */
+.dlg-back { position: fixed; inset: 0; background: rgba(10,15,30,.45); display: flex; align-items: flex-end; justify-content: center; z-index: 20; }
+.dlg { background: #fff; width: 100%; max-width: 560px; max-height: 88%; overflow-y: auto; border-radius: 20px 20px 0 0; padding: 18px 18px calc(18px + var(--safe-bottom)); }
+@media (min-width: 600px) { .dlg-back { align-items: center; } .dlg { border-radius: 20px; } }
+.dlg h2 { margin: 0 0 12px; font-size: 18px; }
+.field { display: block; margin-bottom: 10px; }
+.field span { display: block; font-size: 12.5px; color: var(--sub); margin-bottom: 3px; }
+.field input, .field textarea, .field select { width: 100%; border: 1px solid #C5C9D6; border-radius: 10px; padding: 10px 12px; background: #fff; }
+.field textarea { min-height: 80px; }
+.btns { display: flex; gap: 8px; justify-content: flex-end; margin-top: 14px; flex-wrap: wrap; }
+.btn { padding: 10px 16px; border-radius: 12px; font-weight: 700; }
+.btn.primary { background: var(--primary); color: #fff; }
+.btn.ghost { color: var(--primary); }
+.btn.danger { color: var(--error); }
+.btn:disabled { opacity: .45; }
+.toggle { display: flex; align-items: center; justify-content: space-between; padding: 8px 0; }
+.toast { position: fixed; left: 50%; bottom: calc(90px + var(--safe-bottom)); transform: translateX(-50%); background: #263238; color: #fff; padding: 10px 16px; border-radius: 12px; font-size: 14px; z-index: 30; max-width: 90%; }
+.empty { text-align: center; color: var(--sub); padding: 40px 10px; }
+</style>
+</head>
+<body>
+
+<!-- 첫 화면 -->
+<div id="intro">
+  <svg class="art" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+    <defs><radialGradient id="glow"><stop offset="0" stop-color="#FFE3A3" stop-opacity=".75"/><stop offset="1" stop-color="#FFE3A3" stop-opacity="0"/></radialGradient></defs>
+    <ellipse cx="50" cy="34" rx="45" ry="22" fill="url(#glow)"/>
+    <ellipse cx="50" cy="34" rx="11" ry="6" fill="#FFE9B0"/>
+    <path d="M0 37 Q 25 33 50 37 T 100 36 V100 H0Z" fill="#6A3F7C"/>
+    <path d="M0 41 Q 30 37.5 60 41 T 100 40 V100 H0Z" fill="#3E2A5E"/>
+    <rect x="79.6" y="35.4" width=".8" height="6" fill="#241A3D"/><rect x="78.3" y="36.9" width="3.4" height=".7" fill="#241A3D"/>
+    <path d="M0 47 Q 35 43 70 47 T 100 46 V100 H0Z" fill="#241A3D"/>
+  </svg>
+  <button class="gear icon-btn" id="introGear" aria-label="설정"><svg viewBox="0 0 24 24" style="fill:#fff"><path d="M19.4 13a7.6 7.6 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.4 7.4 0 0 0-1.7-1L15 3h-4l-.4 2.9c-.6.2-1.2.6-1.7 1l-2.5-1-2 3.5L6.5 11a7.6 7.6 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1c.5.4 1.1.8 1.7 1L11 21h4l.4-2.9c.6-.2 1.2-.6 1.7-1l2.5 1 2-3.5L19.4 13zM13 15.5A3.5 3.5 0 1 1 13 8.5a3.5 3.5 0 0 1 0 7z"/></svg></button>
+  <div class="inner">
+    <svg class="logo" viewBox="0 0 108 108" aria-hidden="true"><circle cx="54" cy="54" r="29" fill="none" stroke="#F5B700" stroke-width="2.5"/><path fill="#fff" d="M50.5 33h7v12h11v7h-11v23h-7V52h-11v-7h11z"/><path fill="#FFE27A" d="M70 31l1.6 5.4L77 38l-5.4 1.6L70 45l-1.6-5.4L63 38l5.4-1.6z"/></svg>
+    <h1>EM CLASS</h1>
+    <div class="ver">영어예배 반모임 관리 · 웹 <span id="ver"></span></div>
+    <div class="pick" id="pick"></div>
+  </div>
+</div>
+
+<!-- 앱 -->
+<div id="app" class="hidden">
+  <header id="hdr"></header>
+  <div id="sync"></div>
+  <main id="main"></main>
+  <nav id="nav"></nav>
+</div>
+
+<script>
+'use strict';
+const APP_VERSION = '1.0.0';
+const SHARED_PATH = 'shared/class-data.json';
+const ROSTER_PATH = 'roster.json';
+
+// ── 저장 (이 기기 localStorage) ─────────────────────────────
+const LS = {
+  get(k, d) { try { const v = localStorage.getItem('emw.' + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { localStorage.setItem('emw.' + k, JSON.stringify(v)); },
+  del(k) { localStorage.removeItem('emw.' + k); },
+};
+const DEFAULT_CFG = { token: '', owner: 'HanamChurch', repo: 'EM-CLASS-data', branch: 'main', rosterOwner: 'HanamChurch', rosterRepo: 'EM-roster', rosterBranch: 'main', who: '' };
+function cfg() { return { ...DEFAULT_CFG, ...LS.get('cfg', {}) }; }
+function dataCfg() { const c = cfg(); return { owner: c.owner, repo: c.repo, branch: c.branch, token: c.token }; }
+function rosterCfg() { const c = cfg(); return { owner: c.rosterOwner, repo: c.rosterRepo, branch: c.rosterBranch, token: c.token }; }
+
+// ── 작은 도구 ────────────────────────────────────────────
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const fp = n => { const r = Math.round(n * 100) / 100; return Number.isInteger(r) ? String(r) : String(r); };
+const pad = n => String(n).padStart(2, '0');
+function todayStr() { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; }
+function dayNum(s) { const [y, m, d] = s.split('-').map(Number); return Date.UTC(y, m - 1, d) / 86400000; }
+function dayStr(n) { const d = new Date(n * 86400000); return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`; }
+function addDays(s, k) { return dayStr(dayNum(s) + k); }
+function weekday(s) { return new Date(dayNum(s) * 86400000).getUTCDay(); }
+function sundayOf(s) { return addDays(s, -weekday(s)); }
+const WD = ['일', '월', '화', '수', '목', '금', '토'];
+function fmtMD(s) { const [, m, d] = s.split('-').map(Number); return `${m}월 ${d}일 (${WD[weekday(s)]})`; }
+function fmtYM(ym) { const [y, m] = ym.split('-').map(Number); return `${y}년 ${m}월`; }
+function nowStamp() { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`; }
+function hm() { const d = new Date(); return `${pad(d.getHours())}:${pad(d.getMinutes())}`; }
+function newUid(prefix) { const a = new Uint8Array(6); crypto.getRandomValues(a); return prefix + [...a].map(b => b.toString(16).padStart(2, '0')).join(''); }
+let toastTimer;
+function toast(msg) {
+  document.querySelectorAll('.toast').forEach(t => t.remove());
+  const t = document.createElement('div'); t.className = 'toast'; t.textContent = msg; document.body.appendChild(t);
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.remove(), 2600);
+}
+
+// ── 반 (안드로이드 ClassGroup 과 같은 규칙) ─────────────────
+const CLASSES = [
+  { id: 'GENTLENESS', ko: '온유반', en: 'Class Gentleness', range: '미취학', color: '#7FC8A9' },
+  { id: 'JOY', ko: '희락반', en: 'Class Joy', range: '초1·2', color: '#FFC857' },
+  { id: 'LOVE', ko: '사랑반', en: 'Class Love', range: '초3·4', color: '#FF8A8A' },
+  { id: 'PEACE', ko: '화평반', en: 'Class Peace', range: '초5·6', color: '#8AB6FF' },
+  { id: 'COURAGE', ko: '용기반', en: 'Class Courage', range: '중학생 이상', color: '#C59BFF' },
+  { id: 'UNASSIGNED', ko: '미분류', en: 'Unassigned', range: '출생년도 없음', color: '#B0B7C3' },
+];
+const REAL_CLASSES = CLASSES.filter(c => c.id !== 'UNASSIGNED').map(c => c.id);
+function className(id) {
+  const base = CLASSES.find(c => c.id === id) || CLASSES[5];
+  const n = state.shared?.settings?.classNames?.[id];
+  return { ko: (n?.[0] || '').trim() || base.ko, en: (n?.[1] || '').trim() || base.en, range: base.range, color: base.color };
+}
+function birthYear(b) { const y = parseInt(String(b || '').trim().slice(0, 4), 10); return y >= 1900 && y <= 2100 ? y : null; }
+function byBirthYear(y) {
+  if (y == null) return 'UNASSIGNED';
+  const g = new Date().getFullYear() - y - 6;
+  return g <= 0 ? 'GENTLENESS' : g <= 2 ? 'JOY' : g <= 4 ? 'LOVE' : g <= 6 ? 'PEACE' : 'COURAGE';
+}
+function classOf(st) { return CLASSES.some(c => c.id === st.classOverride) ? st.classOverride : byBirthYear(birthYear(st.birthDate)); }
+
+// ── 항목 (안드로이드 Category 와 같은 규칙) ─────────────────
+const T = { CHECK: 'CHECK', NUMBER: 'NUMBER', TEXT: 'TEXT', EV: 'EVANGELISM' };
+const isEtc = c => c.code === 'CUSTOM' && c.name.trim() === '기타';
+const fixedType = c => c.type === T.EV || isEtc(c) || c.code === 'NOTE';
+function classTypeMap(c) {
+  const m = {};
+  String(c.classTypes || '').split(';').forEach(part => {
+    const g = part.split('=')[0]?.trim(); const rest = part.split('=')[1] || '';
+    const t = rest.split(':')[0]?.trim(); const p = parseFloat(rest.split(':')[1]);
+    if (REAL_CLASSES.includes(g) && [T.CHECK, T.NUMBER, T.TEXT].includes(t)) m[g] = { type: t, points: isNaN(p) ? 0 : p };
+  });
+  return m;
+}
+function forGroup(c, g) { if (!g || fixedType(c)) return c; const o = classTypeMap(c)[g]; return o ? { ...c, type: o.type, points: o.points } : c; }
+function shownFor(c, g) { return g === 'UNASSIGNED' || isEtc(c) || !c.classes || String(c.classes).split(',').map(s => s.trim()).includes(g); }
+const scored = c => c.type !== T.TEXT;
+
+// ── GitHub (bestWorshiper 와 같은 방식) ──────────────────────
+class GhError extends Error { constructor(m, status) { super(m); this.status = status; } }
+function ghUrl(c, path) {
+  return `https://api.github.com/repos/${encodeURIComponent(c.owner)}/${encodeURIComponent(c.repo)}/contents/` + path.split('/').filter(Boolean).map(encodeURIComponent).join('/');
+}
+async function ghFetch(c, method, path, { body, raw } = {}) {
+  const url = ghUrl(c, path) + (method === 'GET' ? `?ref=${encodeURIComponent(c.branch)}` : '');
+  const headers = { Accept: raw ? 'application/vnd.github.raw' : 'application/vnd.github+json', Authorization: `Bearer ${c.token}`, 'X-GitHub-Api-Version': '2022-11-28' };
+  if (body) headers['Content-Type'] = 'application/json';
+  try { return await fetch(url, { method, headers, cache: 'no-store', body: body ? JSON.stringify(body) : undefined }); }
+  catch { throw new GhError('인터넷에 연결할 수 없어요.', 0); }
+}
+async function ghFail(resp, c) {
+  const detail = await resp.text().catch(() => '');
+  const msg = { 401: '토큰이 올바르지 않거나 만료되었어요.', 403: `토큰에 ${c.repo} 저장소 권한(Contents: Read and write)이 없어요.`, 404: `${c.owner}/${c.repo} 저장소를 찾을 수 없거나 토큰에 권한이 없어요.` }[resp.status]
+    || `GitHub 오류 ${resp.status} ${detail.slice(0, 100)}`;
+  throw new GhError(msg, resp.status);
+}
+function b64ToBytes(b64) { const bin = atob(b64.replace(/\s/g, '')); const out = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i); return out; }
+function bytesToB64(bytes) { let bin = ''; for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000)); return btoa(bin); }
+async function ghGetText(c, path) {
+  const resp = await ghFetch(c, 'GET', path);
+  if (resp.status === 404) {
+    const repo = await fetch(`https://api.github.com/repos/${encodeURIComponent(c.owner)}/${encodeURIComponent(c.repo)}`, { headers: { Authorization: `Bearer ${c.token}` }, cache: 'no-store' }).catch(() => null);
+    if (!repo) throw new GhError('인터넷에 연결할 수 없어요.', 0);
+    if (!repo.ok) await ghFail(repo, c);
+    return null;
+  }
+  if (!resp.ok) await ghFail(resp, c);
+  const j = await resp.json();
+  let text;
+  if (j.content) text = new TextDecoder().decode(b64ToBytes(j.content));
+  else { const r = await ghFetch(c, 'GET', path, { raw: true }); if (!r.ok) await ghFail(r, c); text = await r.text(); }
+  return { text, sha: j.sha };
+}
+async function ghPutText(c, path, text, message, sha) {
+  const body = { message, content: bytesToB64(new TextEncoder().encode(text)), branch: c.branch };
+  if (sha) body.sha = sha;
+  const resp = await ghFetch(c, 'PUT', path, { body });
+  if (!resp.ok) await ghFail(resp, c);
+}
+async function ghGetBlob(c, path) {
+  const resp = await ghFetch(c, 'GET', path, { raw: true });
+  if (resp.status === 404) return null;
+  if (!resp.ok) await ghFail(resp, c);
+  return await resp.blob();
+}
+
+// ── 공유 기록 합치기 (안드로이드 SharedMerge 와 같은 규칙) ────
+const normEntry = e => ({ d: e.d, s: e.s, c: e.c, p: Number(e.p) || 0, t: e.t || '' });
+const normEv = e => ({ uid: e.uid, d: e.d, newcomers: [...(e.newcomers || [])], unit: Number(e.unit) || 0, weeks: e.weeks | 0, memo: e.memo || '', bringers: [...(e.bringers || [])].sort() });
+const entryKey = e => `${e.d}|${e.s}|${e.c}`;
+const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+function merge3(base, local, remote) {
+  const out = new Map();
+  for (const k of new Set([...base.keys(), ...local.keys(), ...remote.keys()])) {
+    const l = local.get(k);
+    const v = same(l, base.get(k)) ? remote.get(k) : l;
+    if (v !== undefined) out.set(k, v);
+  }
+  return out;
+}
+const cmp = (a, b) => a < b ? -1 : a > b ? 1 : 0;
+function normFile(f) {
+  return {
+    format: 1, updatedAt: f?.updatedAt || '', updatedBy: f?.updatedBy || '',
+    settings: f?.settings || { categories: [], classNames: {} },
+    entries: (f?.entries || []).map(normEntry),
+    evangelisms: (f?.evangelisms || []).map(normEv),
+  };
+}
+function mergeShared(base, local, remote) {
+  const b = normFile(base), l = normFile(local), r = normFile(remote);
+  const settings = base && same(l.settings, b.settings) ? r.settings : (remote ? r.settings : l.settings); // 설정은 안드로이드만 바꿈
+  const m = k => arr => new Map(arr.map(x => [k(x), x]));
+  const entries = [...merge3(m(entryKey)(b.entries), m(entryKey)(l.entries), m(entryKey)(r.entries)).values()]
+    .sort((x, y) => cmp(x.d, y.d) || cmp(x.s, y.s) || cmp(x.c, y.c));
+  const evs = [...merge3(m(e => e.uid)(b.evangelisms), m(e => e.uid)(l.evangelisms), m(e => e.uid)(r.evangelisms)).values()]
+    .sort((x, y) => cmp(x.d, y.d) || cmp(x.uid, y.uid));
+  return { ...l, settings, entries, evangelisms: evs };
+}
+const content = f => f && JSON.stringify({ s: f.settings, e: f.entries, v: f.evangelisms });
+
+// ── 상태 ────────────────────────────────────────────────
+const state = {
+  shared: LS.get('local', null) ? normFile(LS.get('local', null)) : null, // 이 기기 작업본
+  roster: LS.get('roster', null),   // roster.json (학생)
+  group: LS.get('group', null),
+  tab: 'meeting',
+  date: sundayOf(todayStr()),
+  month: todayStr().slice(0, 7),
+  reviewMode: 0, reviewDate: null,
+  rankMode: 'month', rankYear: new Date().getFullYear(),
+  stuQuery: '', stuAll: false, stuInactive: false, missingOn: false, missing: [],
+  sync: { busy: false, msg: LS.get('syncMsg', ''), err: false },
+  dirty: LS.get('dirty', false),
+};
+
+function students() { return (state.roster?.students || []).filter(s => !s.deleted); }
+function studentMap() { return new Map(students().map(s => [s.uid, s])); }
+function cats() { return [...(state.shared?.settings?.categories || [])].sort((a, b) => a.order - b.order); }
+function classCats(g) { return cats().map(c => forGroup(c, g)); }
+function displayName(s) { return s.nameKo || s.nameEn || '(이름 없음)'; }
+
+/** 지금 반 보기: 반 학생, 반 학생의 기록, 반 학생이 데려온 전도 */
+function view(g = state.group) {
+  const all = students();
+  const inClass = all.filter(s => classOf(s) === g);
+  const ids = new Set(inClass.map(s => s.uid));
+  const entries = (state.shared?.entries || []).filter(e => ids.has(e.s));
+  const evs = (state.shared?.evangelisms || []).filter(e => e.bringers.some(b => ids.has(b)));
+  const cs = classCats(g);
+  return { students: inClass, ids, entries, evs, cats: cs, catMap: new Map(cs.map(c => [c.uid, c])) };
+}
+
+/** 점수 장부 (안드로이드 Ledger 와 같은 규칙) */
+function ledger(v) {
+  const items = [];
+  for (const e of v.entries) {
+    const c = v.catMap.get(e.c);
+    if (!c) continue;
+    if (!scored(c) && e.p === 0) continue;
+    items.push({ d: e.d, s: e.s, c: e.c, p: e.p });
+  }
+  const evCat = v.cats.find(c => c.type === T.EV);
+  if (evCat) {
+    for (const ev of v.evs) {
+      const n = ev.newcomers.filter(x => x.trim()).length;
+      if (!n || !ev.bringers.length) continue;
+      const per = n * ev.unit / ev.bringers.length;
+      for (let w = 0; w < Math.max(1, ev.weeks); w++) {
+        const d = addDays(ev.d, 7 * w);
+        for (const b of ev.bringers) if (v.ids.has(b)) items.push({ d, s: b, c: evCat.uid, p: per, ev: ev.uid });
+      }
+    }
+  }
+  return items;
+}
+function lastAttend(v) {
+  const att = v.cats.find(c => c.code === 'ATTEND');
+  const m = new Map();
+  if (att) for (const e of v.entries) if (e.c === att.uid && (!m.has(e.s) || m.get(e.s) < e.d)) m.set(e.s, e.d);
+  return m;
+}
+
+// ── 동기화 ──────────────────────────────────────────────
+let syncTimer = null, syncing = null, editSeq = 0;
+function setSync(busy, msg, err = false) {
+  state.sync = { busy, msg, err };
+  if (!busy) LS.set('syncMsg', msg);
+  renderSync();
+}
+function markDirty() {
+  editSeq++;
+  state.dirty = true; LS.set('dirty', true); LS.set('local', state.shared);
+  renderSync();
+  clearTimeout(syncTimer); syncTimer = setTimeout(() => syncNow(true), 2500);
+}
+async function syncNow(quiet = false) {
+  if (!cfg().token) { if (!quiet) toast('설정에서 토큰을 먼저 넣어 주세요.'); return; }
+  if (syncing) return syncing;
+  syncing = (async () => {
+    setSync(true, '맞추는 중…');
+    try {
+      await syncRoster();
+      await syncShared();
+      setSync(false, `저장됨 · ${hm()}`);
+    } catch (e) {
+      setSync(false, `맞추기 실패 · ${e.message}`, true);
+      if (!quiet) toast(e.message);
+    } finally { syncing = null; render(); }
+  })();
+  return syncing;
+}
+async function syncShared() {
+  const c = dataCfg();
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const got = await ghGetText(c, SHARED_PATH);
+    if (!got) throw new Error('공유 기록 파일이 아직 없어요. 안드로이드 앱에서 "반모임 기록 공유"를 켜고 한 번 맞춰 주세요.');
+    const remote = normFile(JSON.parse(got.text));
+    const base = LS.get('base', null);
+    // 이 기기에 작업본이 없으면(처음) 저장소 내용을 그대로 받는다
+    const seq = editSeq;
+    const local = state.shared && base ? structuredClone(state.shared) : remote;
+    const merged = mergeShared(base ? normFile(base) : remote, local, remote);
+    merged.updatedAt = nowStamp(); merged.updatedBy = 'web' + (cfg().who ? ':' + cfg().who : '');
+    if (content(merged) !== content(remote)) {
+      try { await ghPutText(c, SHARED_PATH, JSON.stringify(merged, null, 1), `반모임 기록 맞춤 (웹${cfg().who ? ' · ' + cfg().who : ''})`, got.sha); }
+      catch (e) { if (e.status === 409 || e.status === 422) continue; throw e; }
+    }
+    LS.set('base', merged);
+    if (seq !== editSeq) {
+      // 맞추는 동안 새로 입력한 것은 살려 두고 다음에 보냄
+      state.shared = mergeShared(local, state.shared, merged);
+      LS.set('local', state.shared);
+      clearTimeout(syncTimer); syncTimer = setTimeout(() => syncNow(true), 1500);
+    } else {
+      state.shared = merged; LS.set('local', merged);
+      state.dirty = false; LS.set('dirty', false);
+    }
+    return;
+  }
+  throw new Error('다른 기기와 동시에 저장하느라 맞추지 못했어요. 잠시 뒤 다시 해 주세요.');
+}
+async function syncRoster() {
+  const got = await ghGetText(rosterCfg(), ROSTER_PATH);
+  state.roster = got ? JSON.parse(got.text) : { students: [] };
+  LS.set('roster', state.roster);
+}
+/** 학생 한 명 저장: 명단을 새로 읽어 그 학생만 바꿔 쓴다 (다른 기기와 겹치면 다시) */
+async function saveStudent(st) {
+  const c = rosterCfg();
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const got = await ghGetText(c, ROSTER_PATH);
+    const file = got ? JSON.parse(got.text) : { format: 1, students: [] };
+    const list = file.students || [];
+    const i = list.findIndex(x => x.uid === st.uid);
+    const rec = { ...(i >= 0 ? list[i] : {}), ...st, updatedAt: Date.now() };
+    if (i >= 0) list[i] = rec; else list.push(rec);
+    file.students = list; file.updatedAt = nowStamp(); file.updatedBy = 'em-class-web';
+    try { await ghPutText(c, ROSTER_PATH, JSON.stringify(file, null, 1), `학생 ${rec.nameKo || rec.nameEn} 수정 (EM CLASS 웹)`, got?.sha); }
+    catch (e) { if (e.status === 409 || e.status === 422) continue; throw e; }
+    state.roster = file; LS.set('roster', file);
+    return;
+  }
+  throw new Error('명단을 저장하지 못했어요. 잠시 뒤 다시 해 주세요.');
+}
+setInterval(() => { if (document.visibilityState === 'visible' && !state.dirty && cfg().token && state.group) syncNow(true); }, 60000);
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden' && state.dirty) syncNow(true);
+  if (document.visibilityState === 'visible' && cfg().token) syncNow(true);
+});
+
+// ── 기록 바꾸기 ─────────────────────────────────────────
+function getEntry(d, s, c) { return state.shared.entries.find(e => e.d === d && e.s === s && e.c === c); }
+function setEntry(d, s, c, p, t = '') {
+  const list = state.shared.entries.filter(e => !(e.d === d && e.s === s && e.c === c));
+  if (p != null) list.push({ d, s, c, p, t });
+  state.shared.entries = list;
+  markDirty(); render();
+}
+
+// ── 사진 (IndexedDB 에 hash 로 보관) ────────────────────────
+const photoUrls = new Map();
+function idb() {
+  return new Promise((res, rej) => { const r = indexedDB.open('emw', 1); r.onupgradeneeded = () => r.result.createObjectStore('media'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
+}
+async function idbGet(k) { const db = await idb(); return new Promise(res => { const r = db.transaction('media').objectStore('media').get(k); r.onsuccess = () => res(r.result || null); r.onerror = () => res(null); }); }
+async function idbPut(k, v) { const db = await idb(); return new Promise(res => { const t = db.transaction('media', 'readwrite'); t.objectStore('media').put(v, k); t.oncomplete = res; t.onerror = res; }); }
+const photoQueue = []; let photoActive = 0;
+function loadPhoto(st) {
+  if (!st.media || !st.mediaHash || st.mediaType === 'video' || photoUrls.has(st.mediaHash)) return;
+  photoUrls.set(st.mediaHash, null);
+  photoQueue.push(st); pumpPhotos();
+}
+function pumpPhotos() {
+  while (photoActive < 3 && photoQueue.length) {
+    const st = photoQueue.shift(); photoActive++;
+    (async () => {
+      try {
+        let blob = await idbGet(st.mediaHash);
+        if (!blob) { blob = await ghGetBlob(rosterCfg(), st.media); if (blob) await idbPut(st.mediaHash, blob); }
+        if (blob) {
+          photoUrls.set(st.mediaHash, URL.createObjectURL(blob));
+          document.querySelectorAll(`[data-photo="${st.mediaHash}"]`).forEach(el => { el.innerHTML = `<img src="${photoUrls.get(st.mediaHash)}" alt="">`; });
+        }
+      } catch { /* 사진은 없어도 됨 */ }
+      finally { photoActive--; pumpPhotos(); }
+    })();
+  }
+}
+function avatar(st) {
+  const url = st.mediaHash && photoUrls.get(st.mediaHash);
+  if (st.mediaHash && st.mediaType !== 'video') loadPhoto(st);
+  return `<div class="avatar" data-photo="${esc(st.mediaHash || '')}">${url ? `<img src="${url}" alt="">` : esc(displayName(st).slice(0, 1))}</div>`;
+}
+
+// ── 아이콘 ──────────────────────────────────────────────
+const ICON = {
+  meeting: '<path d="M19 4h-1V2h-2v2H8V2H6v2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2zm0 16H5V9h14v11z"/>',
+  review: '<path d="M3 13h2v-2H3v2zm0 4h2v-2H3v2zm0-8h2V7H3v2zm4 4h14v-2H7v2zm0 4h14v-2H7v2zM7 7v2h14V7H7z"/>',
+  ranking: '<path d="M12 17.3 18.2 21l-1.6-7L22 9.2l-7.2-.6L12 2 9.2 8.6 2 9.2 7.4 14l-1.6 7z"/>',
+  students: '<path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm0 2c-2.7 0-8 1.3-8 4v2h16v-2c0-2.7-5.3-4-8-4z"/>',
+  home: '<path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"/>',
+  gear: '<path d="M19.4 13a7.6 7.6 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.4 7.4 0 0 0-1.7-1L15 3h-4l-.4 2.9c-.6.2-1.2.6-1.7 1l-2.5-1-2 3.5L6.5 11a7.6 7.6 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1c.5.4 1.1.8 1.7 1L11 21h4l.4-2.9c.6-.2 1.2-.6 1.7-1l2.5 1 2-3.5L19.4 13zM13 15.5A3.5 3.5 0 1 1 13 8.5a3.5 3.5 0 0 1 0 7z"/>',
+};
+const svg = k => `<svg viewBox="0 0 24 24">${ICON[k]}</svg>`;
+
+// ── 그리기 ──────────────────────────────────────────────
+function render() {
+  if (!state.group) { renderIntro(); return; }
+  $('#intro').classList.add('hidden'); $('#app').classList.remove('hidden');
+  renderNav(); renderSync();
+  if (!state.shared) {
+    $('#hdr').innerHTML = header('EM CLASS', '');
+    $('#main').innerHTML = `<div class="empty">${cfg().token ? '기록을 불러오는 중…' : '오른쪽 위 톱니바퀴에서 토큰을 넣어 주세요.'}</div>`;
+    return;
+  }
+  ({ meeting: renderMeeting, review: renderReview, ranking: renderRanking, students: renderStudents })[state.tab]();
+}
+function header(title, sub, extra = '') {
+  const n = className(state.group);
+  return `<div class="row"><h1>${esc(title)}</h1><span class="badge">${esc(n.ko)} · ${esc(n.en)}</span>
+    <button class="icon-btn" data-act="settings" aria-label="설정">${svg('gear')}</button></div>
+    ${sub ? `<div class="sub">${esc(sub)}</div>` : ''}${extra}`;
+}
+function renderNav() {
+  const tabs = [['meeting', '반모임'], ['review', '리뷰'], ['ranking', '랭킹'], ['students', '학생']];
+  $('#nav').innerHTML = tabs.map(([k, l]) => `<button class="${state.tab === k ? 'on' : ''}" data-tab="${k}">${svg(k)}<span>${l}</span></button>`).join('')
+    + `<button data-act="home">${svg('home')}<span>처음</span></button>`;
+}
+function renderSync() {
+  const el = $('#sync'); if (!el) return;
+  const s = state.sync;
+  el.className = s.err ? 'err' : '';
+  el.innerHTML = `<span>${esc(s.busy ? '맞추는 중…' : state.dirty ? '저장 대기 중 (잠시 뒤 자동 저장)' : (s.msg || '아직 맞춘 적 없음'))}</span>
+    <button data-act="sync" ${s.busy ? 'disabled' : ''}>지금 맞추기</button>`;
+}
+
+function renderIntro() {
+  $('#app').classList.add('hidden'); $('#intro').classList.remove('hidden');
+  $('#ver').textContent = 'v' + APP_VERSION;
+  const counts = {};
+  for (const s of students()) if (s.active !== false) counts[classOf(s)] = (counts[classOf(s)] || 0) + 1;
+  const hasToken = !!cfg().token;
+  let html = '<h2>반을 선택하세요</h2>';
+  for (const c of CLASSES) {
+    const n = counts[c.id] || 0;
+    if (c.id === 'UNASSIGNED' && !n) continue;
+    const nm = className(c.id);
+    html += `<button class="class-btn" style="--c:${c.color}" data-pick="${c.id}"><span class="dot"></span>
+      <span><div class="nm">${esc(nm.ko)}</div><div class="en">${esc(nm.en)} · ${esc(c.range)}</div></span><span class="n">${state.roster ? n + '명' : ''}</span></button>`;
+  }
+  if (!hasToken) html += `<div class="note">처음 쓰시나요? 오른쪽 위 톱니바퀴를 눌러 관리자에게 받은 <b>토큰</b>을 넣어 주세요. 토큰은 이 기기에만 저장됩니다.</div>`;
+  else if (state.sync.err) html += `<div class="note">${esc(state.sync.msg)}</div>`;
+  $('#pick').innerHTML = html;
+}
+
+// 반모임
+function renderMeeting() {
+  const v = view();
+  const d = state.date;
+  const meetingCats = v.cats.filter(c => c.active !== false && shownFor(c, state.group) && c.type !== T.EV);
+  const evCat = v.cats.find(c => c.type === T.EV && c.active !== false && shownFor(c, state.group));
+  const att = meetingCats.find(c => c.code === 'ATTEND'), best = meetingCats.find(c => c.code === 'BEST');
+  const dayEntries = new Map(v.entries.filter(e => e.d === d).map(e => [e.s + '|' + e.c, e]));
+  const cnt = c => c ? v.entries.filter(e => e.d === d && e.c === c.uid).length : null;
+  const items = ledger(v).filter(i => i.d === d);
+  const dayTotal = new Map(); for (const i of items) dayTotal.set(i.s, (dayTotal.get(i.s) || 0) + i.p);
+  const la = lastAttend(v);
+  const list = v.students.filter(s => s.active !== false)
+    .sort((a, b) => cmp(la.get(b.uid) || '', la.get(a.uid) || '') || cmp(displayName(a), displayName(b)));
+  const stats = [att && ['출석', cnt(att)], best && ['우수 반모임', cnt(best)], ['합계', fp(items.reduce((a, i) => a + i.p, 0)) + '점']].filter(Boolean);
+  $('#hdr').innerHTML = header('반모임', '출석과 항목 입력',
+    `<div class="datebar"><button data-act="prevWeek">‹</button><div class="lbl">${fmtMD(d)}<input type="date" id="dateInput" value="${d}"></div><button data-act="nextWeek">›</button></div>
+     <div class="stats">${stats.map(([l, n]) => `<div class="stat"><b>${esc(n)}</b><span>${esc(l)}</span></div>`).join('')}</div>`);
+  let html = '';
+  if (evCat) {
+    const evs = v.evs.filter(e => e.d === d);
+    const sm = studentMap();
+    html += `<div class="card"><div class="row"><b class="grow">전도</b><button class="btn ghost" data-act="addEv">+ 전도 기록</button></div>
+      ${evs.length ? evs.map(e => `<div class="row" style="margin-top:6px"><div class="grow muted">${esc(e.bringers.map(b => displayName(sm.get(b) || { nameKo: '?' })).join(', '))} → ${esc(e.newcomers.join(', '))}
+        · 1인당 ${fp(e.newcomers.length * e.unit / Math.max(1, e.bringers.length))}점 × ${e.weeks}주</div><button class="btn danger" data-delev="${esc(e.uid)}">삭제</button></div>`).join('')
+        : '<div class="muted" style="margin-top:4px">이번 주 전도 기록이 없어요.</div>'}</div>`;
+  }
+  if (!list.length) html += `<div class="empty">이 반에 활동 중인 학생이 없어요.</div>`;
+  for (const s of list) {
+    let chips = '';
+    for (const c of meetingCats) {
+      const e = dayEntries.get(s.uid + '|' + c.uid);
+      if (c.type === T.CHECK) chips += `<button class="chip ${e ? 'on' : ''}" data-check="${esc(s.uid)}|${esc(c.uid)}">${e ? '✓ ' : ''}${esc(c.name)}</button>`;
+      else if (c.type === T.NUMBER) chips += `<button class="chip ${e ? 'on' : ''}" data-num="${esc(s.uid)}|${esc(c.uid)}">✎ ${esc(c.name)}${e ? ' ' + fp(e.p) : ''}</button>`;
+      else chips += `<button class="chip text ${e ? 'on' : ''}" data-text="${esc(s.uid)}|${esc(c.uid)}">✎ ${esc(c.name)}${e ? ': ' + esc(e.t || fp(e.p)) : ''}</button>`;
+    }
+    const tot = dayTotal.get(s.uid) || 0;
+    html += `<div class="card"><div class="stu">${avatar(s)}<div class="grow"><div class="row"><div class="name grow">${esc(displayName(s))}${s.nameEn && s.nameKo ? `<small>${esc(s.nameEn)}</small>` : ''}</div>
+      ${tot ? `<span class="pts">${fp(tot)}점</span>` : ''}</div><div class="chips" style="margin-top:8px">${chips}</div></div></div></div>`;
+  }
+  $('#main').innerHTML = html;
+  $('#dateInput').onchange = e => { if (e.target.value) { state.date = e.target.value; render(); } };
+}
+
+// 리뷰
+function renderReview() {
+  const v = view();
+  const items = ledger(v);
+  const dates = [...new Set(v.entries.map(e => e.d))].sort().reverse();
+  if (!state.reviewDate || !dates.includes(state.reviewDate)) state.reviewDate = dates[0] || state.date;
+  const seg = `<div class="seg"><button class="${state.reviewMode === 0 ? 'on' : ''}" data-rmode="0">참여 명단</button><button class="${state.reviewMode === 1 ? 'on' : ''}" data-rmode="1">월별 표</button></div>`;
+  const sm = studentMap();
+  if (state.reviewMode === 0) {
+    const d = state.reviewDate;
+    $('#hdr').innerHTML = header('리뷰', '지난 반모임 항목별 참여 명단', seg +
+      `<div class="datebar"><button data-act="revPrev">‹</button><div class="lbl">${fmtMD(d)}</div><button data-act="revNext">›</button></div>`);
+    let html = '';
+    for (const c of v.cats.filter(c => c.active !== false && shownFor(c, state.group))) {
+      const rows = c.type === T.EV ? items.filter(i => i.d === d && i.c === c.uid) : v.entries.filter(e => e.d === d && e.c === c.uid);
+      if (!rows.length) continue;
+      const names = rows.map(r => {
+        const st = sm.get(r.s); const n = esc(st ? displayName(st) : '?');
+        return c.type === T.TEXT || (r.t) ? `${n}: ${esc(r.t || fp(r.p))}` : c.type === T.CHECK ? n : `${n} ${fp(r.p)}`;
+      });
+      html += `<div class="card"><div class="row"><b class="grow">${esc(c.name)}</b><span class="muted">${rows.length}명</span></div><div class="muted" style="margin-top:4px;line-height:1.6">${names.join(', ')}</div></div>`;
+    }
+    $('#main').innerHTML = html || `<div class="empty">${dates.length ? '이 날 기록이 없어요.' : '아직 기록이 없어요.'}</div>`;
+  } else {
+    const ym = state.month;
+    $('#hdr').innerHTML = header('리뷰', '이달 주별 · 학생별 점수', seg +
+      `<div class="datebar"><button data-act="monPrev">‹</button><div class="lbl">${fmtYM(ym)}<input type="month" id="monthInput" value="${ym}"></div><button data-act="monNext">›</button></div>`);
+    const mItems = items.filter(i => i.d.startsWith(ym));
+    const days = [...new Set(mItems.map(i => i.d))].sort();
+    const per = new Map();
+    for (const i of mItems) { const k = i.s + '|' + i.d; per.set(k, (per.get(k) || 0) + i.p); }
+    const rows = v.students.filter(s => mItems.some(i => i.s === s.uid) || s.active !== false)
+      .map(s => ({ s, tot: mItems.filter(i => i.s === s.uid).reduce((a, i) => a + i.p, 0) }))
+      .sort((a, b) => b.tot - a.tot || cmp(displayName(a.s), displayName(b.s)));
+    const catTot = v.cats.filter(c => mItems.some(i => i.c === c.uid)).map(c => [c.name, mItems.filter(i => i.c === c.uid).reduce((a, i) => a + i.p, 0)]);
+    let html = days.length ? `<div class="table-wrap"><table class="grid"><tr><th>이름</th>${days.map(d => `<th>${Number(d.slice(8))}일</th>`).join('')}<th>합계</th></tr>
+      ${rows.map(r => `<tr><td>${esc(displayName(r.s))}</td>${days.map(d => `<td>${per.get(r.s.uid + '|' + d) ? fp(per.get(r.s.uid + '|' + d)) : ''}</td>`).join('')}<td><b>${r.tot ? fp(r.tot) : ''}</b></td></tr>`).join('')}
+      </table></div><h3 class="sec">항목별 합계</h3><div class="card">${catTot.map(([n, t]) => `<div class="row"><span class="grow">${esc(n)}</span><b>${fp(t)}점</b></div>`).join('')}</div>`
+      : `<div class="empty">${fmtYM(ym)}에 기록된 점수가 없어요.</div>`;
+    $('#main').innerHTML = html;
+    $('#monthInput').onchange = e => { if (e.target.value) { state.month = e.target.value; render(); } };
+  }
+}
+
+// 랭킹
+function renderRanking() {
+  const v = view();
+  const yearly = state.rankMode === 'year';
+  const prefix = yearly ? String(state.rankYear) : state.month;
+  const label = yearly ? `${state.rankYear}년` : fmtYM(state.month);
+  const items = ledger(v).filter(i => i.d.startsWith(prefix));
+  const att = v.cats.find(c => c.code === 'ATTEND');
+  const came = new Set(v.entries.filter(e => e.d.startsWith(prefix) && (!att || e.c === att.uid)).map(e => e.s));
+  const tot = new Map(); for (const i of items) tot.set(i.s, (tot.get(i.s) || 0) + i.p);
+  const rows = v.students.filter(s => came.has(s.uid)).map(s => ({ s, p: tot.get(s.uid) || 0 }))
+    .sort((a, b) => b.p - a.p || cmp(displayName(a.s), displayName(b.s)));
+  let prev = NaN, prevRank = 0;
+  rows.forEach((r, i) => { r.rank = (!isNaN(prev) && Math.abs(r.p - prev) < 1e-9) ? prevRank : i + 1; prev = r.p; prevRank = r.rank; });
+  const total = rows.reduce((a, r) => a + r.p, 0);
+  $('#hdr').innerHTML = header('랭킹', '점수 순위',
+    `<div class="seg"><button class="${!yearly ? 'on' : ''}" data-rank="month">월별</button><button class="${yearly ? 'on' : ''}" data-rank="year">연간</button></div>
+     <div class="datebar"><button data-act="rankPrev">‹</button><div class="lbl">${label}</div><button data-act="rankNext">›</button></div>
+     <div class="stats"><div class="stat"><b>${rows.length}</b><span>참여 학생</span></div><div class="stat"><b>${fp(total)}</b><span>총 점수</span></div></div>`);
+  if (!rows.length) { $('#main').innerHTML = `<div class="empty">${label}에 기록된 점수가 없어요.</div>`; return; }
+  const champs = rows.filter(r => r.rank === 1 && r.p > 0);
+  const max = Math.max(...rows.map(r => r.p), 1);
+  let html = champs.length ? `<div class="champ"><span style="font-size:34px">👑</span><div><div class="muted">${label} 1등</div><div class="big">${esc(champs.map(r => displayName(r.s)).join(', '))}</div><div>${fp(champs[0].p)}점</div></div></div>` : '';
+  html += rows.map(r => `<div class="card row">${r.p > 0 ? `<span class="rank ${r.rank <= 3 ? 'r' + r.rank : ''}">${r.rank}</span>` : '<span class="rank">–</span>'}
+    ${avatar(r.s)}<div class="grow"><div class="row"><b class="grow">${esc(displayName(r.s))}</b><span class="pts">${fp(r.p)}점</span></div><div class="bar" style="width:${(r.p / max * 100).toFixed(1)}%"></div></div></div>`).join('');
+  $('#main').innerHTML = html;
+}
+
+// 학생
+const MISSING = [
+  ['PHOTO', '사진', s => !s.mediaHash && !s.media], ['BIRTH', '출생일', s => birthYear(s.birthDate) == null],
+  ['NAME_EN', '영문 성명', s => !s.nameEn], ['SCHOOL', '학교', s => !s.school], ['GRADE', '학년', s => !s.grade], ['PHONE', '폰번호', s => !s.phone],
+];
+function renderStudents() {
+  const q = state.stuQuery.trim().toLowerCase();
+  let list = students().filter(s => state.stuInactive || s.active !== false)
+    .filter(s => state.stuAll || classOf(s) === state.group)
+    .filter(s => !q || [s.nameKo, s.nameEn, s.school, s.phone].some(x => String(x || '').toLowerCase().includes(q)));
+  const searched = list;
+  const sel = state.missingOn ? MISSING.filter(m => state.missing.includes(m[0])) : [];
+  if (sel.length) list = list.filter(s => sel.some(m => m[2](s)));
+  $('#hdr').innerHTML = header('학생', `${state.stuAll ? '전체' : className(state.group).ko} ${list.length}명`,
+    `<div class="search"><span>🔍</span><input id="stuSearch" placeholder="이름·학교·전화번호 검색" value="${esc(state.stuQuery)}"></div>`);
+  let html = `<div class="scroll-x"><button class="chip ${state.stuAll ? 'on' : ''}" data-stu="all">모든 반</button>
+    <button class="chip ${state.stuInactive ? 'on' : ''}" data-stu="inactive">비활성 포함</button>
+    <button class="chip ${state.missingOn ? 'on' : ''}" data-stu="missing">누락 정보</button></div>`;
+  if (state.missingOn) html += `<div class="muted" style="margin:0 4px 4px">비어 있는 정보를 고르세요 (여러 개 고르면 하나라도 빈 학생)</div><div class="scroll-x">${MISSING.map(m =>
+    `<button class="chip ${state.missing.includes(m[0]) ? 'on' : ''}" data-miss="${m[0]}">${m[1]} 없음 ${searched.filter(m[2]).length}</button>`).join('')}</div>`;
+  const groups = state.stuAll ? CLASSES.map(c => c.id) : [state.group];
+  for (const g of groups) {
+    const ls = list.filter(s => classOf(s) === g).sort((a, b) => cmp(displayName(a), displayName(b)));
+    if (!ls.length) continue;
+    if (state.stuAll) html += `<h3 class="sec">${esc(className(g).ko)} · ${ls.length}명</h3>`;
+    for (const s of ls) {
+      const by = birthYear(s.birthDate);
+      const info = [s.school, s.grade && s.grade + '학년', by && by + '년생', s.classOverride && className(s.classOverride).ko + ' (직접 지정)'].filter(Boolean).join(' · ');
+      const miss = state.missingOn ? MISSING.filter(m => m[2](s)).map(m => m[1]) : [];
+      html += `<div class="card stu" data-edit="${esc(s.uid)}" style="opacity:${s.active === false ? .5 : 1}">${avatar(s)}<div class="grow">
+        <div class="name">${esc(displayName(s))}${s.nameEn && s.nameKo ? `<small>${esc(s.nameEn)}</small>` : ''}</div>
+        ${info ? `<div class="muted">${esc(info)}</div>` : ''}${s.active === false ? '<div class="muted">비활성</div>' : ''}
+        ${miss.length ? `<div class="missing">없음: ${esc(miss.join(', '))}</div>` : ''}</div>
+        ${s.phone ? `<a href="tel:${esc(s.phone)}" class="btn ghost" onclick="event.stopPropagation()">📞</a>` : ''}</div>`;
+    }
+  }
+  if (!list.length) html += `<div class="empty">${sel.length ? '고른 정보가 빠진 학생이 없어요.' : '해당하는 학생이 없어요.'}</div>`;
+  html += `<button class="fab" data-act="addStudent">+ 학생 추가</button>`;
+  $('#main').innerHTML = html;
+  const inp = $('#stuSearch');
+  inp.oninput = e => { state.stuQuery = e.target.value; const pos = e.target.selectionStart; renderStudents(); const n = $('#stuSearch'); n.focus(); n.setSelectionRange(pos, pos); };
+}
+
+// ── 대화상자 ─────────────────────────────────────────────
+function dialog(html, onMount) {
+  const back = document.createElement('div'); back.className = 'dlg-back';
+  back.innerHTML = `<div class="dlg">${html}</div>`;
+  back.addEventListener('click', e => { if (e.target === back) back.remove(); });
+  document.body.appendChild(back);
+  const close = () => back.remove();
+  onMount?.(back, close);
+  return close;
+}
+function numberDialog(st, c) {
+  const e = getEntry(state.date, st.uid, c.uid);
+  const init = e ? fp(e.p) : (c.points ? fp(c.points) : '');
+  dialog(`<h2>${esc(displayName(st))} · ${esc(c.name)}</h2><label class="field"><span>숫자</span><input id="numIn" inputmode="decimal" value="${esc(init)}"></label>
+    <div class="btns">${e ? '<button class="btn danger" id="del">삭제</button>' : ''}<button class="btn ghost" id="cancel">취소</button><button class="btn primary" id="ok">저장</button></div>`, (el, close) => {
+    const inp = el.querySelector('#numIn'); setTimeout(() => { inp.focus(); inp.select(); }, 50);
+    const save = () => { const v = parseFloat(inp.value.replace(',', '.')); if (isNaN(v)) { toast('숫자를 넣어 주세요.'); return; } setEntry(state.date, st.uid, c.uid, v); close(); };
+    el.querySelector('#ok').onclick = save; inp.onkeydown = ev => { if (ev.key === 'Enter') save(); };
+    el.querySelector('#cancel').onclick = close;
+    el.querySelector('#del')?.addEventListener('click', () => { setEntry(state.date, st.uid, c.uid, null); close(); });
+  });
+}
+function textDialog(st, c) {
+  const e = getEntry(state.date, st.uid, c.uid);
+  dialog(`<h2>${esc(displayName(st))} · ${esc(c.name)}</h2><label class="field"><span>내용</span><textarea id="txtIn">${esc(e?.t || '')}</textarea></label>
+    <div class="btns">${e ? '<button class="btn danger" id="del">삭제</button>' : ''}<button class="btn ghost" id="cancel">취소</button><button class="btn primary" id="ok">저장</button></div>`, (el, close) => {
+    const inp = el.querySelector('#txtIn'); setTimeout(() => inp.focus(), 50);
+    el.querySelector('#ok').onclick = () => { const t = inp.value.trim(); if (!t) setEntry(state.date, st.uid, c.uid, null); else setEntry(state.date, st.uid, c.uid, e?.p || 0, t); close(); };
+    el.querySelector('#cancel').onclick = close;
+    el.querySelector('#del')?.addEventListener('click', () => { setEntry(state.date, st.uid, c.uid, null); close(); });
+  });
+}
+function evDialog() {
+  const v = view();
+  const evCat = v.cats.find(c => c.type === T.EV);
+  const list = v.students.filter(s => s.active !== false).sort((a, b) => cmp(displayName(a), displayName(b)));
+  const picked = new Set();
+  dialog(`<h2>전도 기록 · ${fmtMD(state.date)}</h2><div class="muted">데려온 학생</div><div class="chips" id="bring" style="margin:6px 0 12px">${list.map(s => `<button class="chip" data-b="${esc(s.uid)}">${esc(displayName(s))}</button>`).join('')}</div>
+    <label class="field"><span>새로 온 친구 이름 (쉼표나 줄바꿈으로 여러 명)</span><textarea id="names"></textarea></label>
+    <div class="muted">새 친구 1명당 ${fp(evCat.points)}점 ÷ 데려온 학생 수 · ${evCat.weeks}주간</div>
+    <div class="btns"><button class="btn ghost" id="cancel">취소</button><button class="btn primary" id="ok">저장</button></div>`, (el, close) => {
+    el.querySelector('#bring').onclick = e => { const b = e.target.closest('[data-b]'); if (!b) return; const u = b.dataset.b; picked.has(u) ? picked.delete(u) : picked.add(u); b.classList.toggle('on', picked.has(u)); };
+    el.querySelector('#cancel').onclick = close;
+    el.querySelector('#ok').onclick = () => {
+      const names = el.querySelector('#names').value.split(/[\n,]/).map(s => s.trim()).filter(Boolean);
+      if (!picked.size || !names.length) { toast('데려온 학생과 새 친구 이름을 넣어 주세요.'); return; }
+      state.shared.evangelisms.push(normEv({ uid: newUid('e-'), d: state.date, newcomers: names, unit: evCat.points, weeks: evCat.weeks || 1, memo: '', bringers: [...picked] }));
+      markDirty(); render(); close();
+    };
+  });
+}
+function studentDialog(st) {
+  const isNew = !st;
+  st = st || { uid: newUid('s-'), nameKo: '', nameEn: '', mainName: 'korean', birthDate: '', school: '', grade: '', phone: '', memo: '', active: true, classOverride: '', media: '', mediaType: '', mediaHash: '', deleted: false };
+  const auto = className(byBirthYear(birthYear(st.birthDate))).ko;
+  dialog(`<h2>${isNew ? '학생 추가' : '학생 정보'}</h2>
+    <label class="field"><span>한글 성명 *</span><input id="f_nameKo" value="${esc(st.nameKo)}"></label>
+    <label class="field"><span>영문 성명</span><input id="f_nameEn" value="${esc(st.nameEn)}"></label>
+    <div class="row"><label class="field grow"><span>학교</span><input id="f_school" value="${esc(st.school)}"></label><label class="field" style="width:90px"><span>학년</span><input id="f_grade" value="${esc(st.grade)}"></label></div>
+    <label class="field"><span>출생일</span><input id="f_birthDate" type="date" value="${esc(st.birthDate)}"></label>
+    <label class="field"><span>반</span><select id="f_classOverride"><option value="">자동 (출생년도) — ${esc(auto)}</option>
+      ${REAL_CLASSES.map(id => `<option value="${id}" ${st.classOverride === id ? 'selected' : ''}>${esc(className(id).ko)} (직접 지정)</option>`).join('')}</select></label>
+    <label class="field"><span>폰번호</span><input id="f_phone" type="tel" value="${esc(st.phone)}"></label>
+    <label class="field"><span>메모</span><input id="f_memo" value="${esc(st.memo)}"></label>
+    ${isNew ? '' : `<label class="toggle"><span><b>활동 중</b><div class="muted">졸업·이동한 학생은 끄면 기록은 남고 목록에서 빠져요</div></span><input type="checkbox" id="f_active" ${st.active !== false ? 'checked' : ''} style="width:22px;height:22px"></label>`}
+    <div class="muted">사진은 안드로이드 앱이나 bestWorshiper 에서 바꿀 수 있어요. 바꾼 내용은 공유 명단에 바로 저장돼요.</div>
+    <div class="btns"><button class="btn ghost" id="cancel">취소</button><button class="btn primary" id="ok">저장</button></div>`, (el, close) => {
+    el.querySelector('#cancel').onclick = close;
+    el.querySelector('#ok').onclick = async ev => {
+      const val = k => el.querySelector('#f_' + k).value.trim();
+      const rec = { ...st, nameKo: val('nameKo'), nameEn: val('nameEn'), school: val('school'), grade: val('grade'), birthDate: val('birthDate'), classOverride: val('classOverride'), phone: val('phone'), memo: val('memo') };
+      if (!isNew) rec.active = el.querySelector('#f_active').checked;
+      if (!rec.nameKo) { toast('한글 성명을 넣어 주세요.'); return; }
+      ev.target.disabled = true; ev.target.textContent = '저장 중…';
+      try { await saveStudent(rec); toast('저장했어요.'); close(); render(); }
+      catch (e) { toast(e.message); ev.target.disabled = false; ev.target.textContent = '저장'; }
+    };
+  });
+}
+function settingsDialog() {
+  const c = cfg();
+  dialog(`<h2>설정</h2>
+    <label class="field"><span>GitHub 토큰 (관리자에게 받은 것)</span><input id="s_token" type="password" autocomplete="off" placeholder="${c.token ? '저장됨 · 바꿀 때만 입력' : 'github_pat_…'}"></label>
+    <label class="field"><span>내 이름 (기록 이력에 표시, 선택)</span><input id="s_who" value="${esc(c.who)}"></label>
+    <details><summary class="muted">저장소 (보통 바꿀 필요 없음)</summary>
+      <div class="row" style="margin-top:8px"><label class="field grow"><span>기록 저장소 소유자</span><input id="s_owner" value="${esc(c.owner)}"></label><label class="field grow"><span>저장소</span><input id="s_repo" value="${esc(c.repo)}"></label></div>
+      <div class="row"><label class="field grow"><span>명단 저장소 소유자</span><input id="s_rosterOwner" value="${esc(c.rosterOwner)}"></label><label class="field grow"><span>저장소</span><input id="s_rosterRepo" value="${esc(c.rosterRepo)}"></label></div>
+      <label class="field"><span>브랜치</span><input id="s_branch" value="${esc(c.branch)}"></label>
+    </details>
+    <div class="muted" style="margin-top:10px">${esc(state.sync.msg || '')}</div>
+    <div class="muted">토큰은 이 기기 브라우저에만 저장돼요. EM CLASS 웹 v${APP_VERSION}</div>
+    <div class="btns">${c.token ? '<button class="btn danger" id="forget">이 기기에서 지우기</button>' : ''}<button class="btn ghost" id="cancel">닫기</button><button class="btn primary" id="ok">저장</button></div>`, (el, close) => {
+    el.querySelector('#cancel').onclick = close;
+    el.querySelector('#forget')?.addEventListener('click', () => {
+      if (!confirm('이 기기의 토큰과 저장된 기록 사본을 지울까요? (저장소의 기록은 그대로예요)')) return;
+      ['cfg', 'base', 'local', 'roster', 'dirty', 'syncMsg', 'group'].forEach(LS.del);
+      location.reload();
+    });
+    el.querySelector('#ok').onclick = () => {
+      const v = k => el.querySelector('#s_' + k).value.trim();
+      const next = { ...c, who: v('who'), owner: v('owner') || DEFAULT_CFG.owner, repo: v('repo') || DEFAULT_CFG.repo, branch: v('branch') || 'main',
+        rosterOwner: v('rosterOwner') || DEFAULT_CFG.rosterOwner, rosterRepo: v('rosterRepo') || DEFAULT_CFG.rosterRepo, rosterBranch: v('branch') || 'main' };
+      if (v('token')) next.token = v('token');
+      LS.set('cfg', next); close(); toast('저장했어요.');
+      syncNow(false).then(render);
+    };
+  });
+}
+
+// ── 눌렀을 때 ───────────────────────────────────────────
+document.addEventListener('click', e => {
+  const t = e.target.closest('button, [data-edit]');
+  if (!t) return;
+  const ds = t.dataset;
+  if (ds.pick) { state.group = ds.pick; LS.set('group', ds.pick); state.tab = 'meeting'; render(); if (cfg().token) syncNow(true); return; }
+  if (ds.tab) { state.tab = ds.tab; render(); $('#main').scrollTop = 0; return; }
+  if (ds.check) {
+    const [s, c] = ds.check.split('|'); const cat = view().catMap.get(c);
+    setEntry(state.date, s, c, getEntry(state.date, s, c) ? null : (cat?.points ?? 1)); return;
+  }
+  if (ds.num) { const [s, c] = ds.num.split('|'); numberDialog(studentMap().get(s), view().catMap.get(c)); return; }
+  if (ds.text) { const [s, c] = ds.text.split('|'); textDialog(studentMap().get(s), view().catMap.get(c)); return; }
+  if (ds.delev) {
+    if (!confirm('이 전도 기록과 몇 주간 부여된 전도 점수가 모두 삭제됩니다.')) return;
+    state.shared.evangelisms = state.shared.evangelisms.filter(x => x.uid !== ds.delev); markDirty(); render(); return;
+  }
+  if (ds.rmode) { state.reviewMode = +ds.rmode; render(); return; }
+  if (ds.rank) { state.rankMode = ds.rank; render(); return; }
+  if (ds.stu) { if (ds.stu === 'all') state.stuAll = !state.stuAll; if (ds.stu === 'inactive') state.stuInactive = !state.stuInactive; if (ds.stu === 'missing') state.missingOn = !state.missingOn; render(); return; }
+  if (ds.miss) { const i = state.missing.indexOf(ds.miss); i >= 0 ? state.missing.splice(i, 1) : state.missing.push(ds.miss); render(); return; }
+  if (ds.edit) { studentDialog(studentMap().get(ds.edit)); return; }
+  switch (ds.act) {
+    case 'settings': settingsDialog(); break;
+    case 'home': state.group = null; LS.del('group'); render(); break;
+    case 'sync': syncNow(false); break;
+    case 'prevWeek': state.date = addDays(state.date, -7); render(); break;
+    case 'nextWeek': state.date = addDays(state.date, 7); render(); break;
+    case 'addEv': evDialog(); break;
+    case 'revPrev': case 'revNext': {
+      const dates = [...new Set(view().entries.map(x => x.d))].sort();
+      const i = dates.indexOf(state.reviewDate) + (ds.act === 'revNext' ? 1 : -1);
+      if (dates[i]) { state.reviewDate = dates[i]; render(); } break;
+    }
+    case 'monPrev': case 'monNext': {
+      const [y, m] = state.month.split('-').map(Number); const d = new Date(y, m - 1 + (ds.act === 'monNext' ? 1 : -1), 1);
+      state.month = `${d.getFullYear()}-${pad(d.getMonth() + 1)}`; render(); break;
+    }
+    case 'rankPrev': case 'rankNext': {
+      const k = ds.act === 'rankNext' ? 1 : -1;
+      if (state.rankMode === 'year') state.rankYear += k;
+      else { const [y, m] = state.month.split('-').map(Number); const d = new Date(y, m - 1 + k, 1); state.month = `${d.getFullYear()}-${pad(d.getMonth() + 1)}`; }
+      render(); break;
+    }
+    case 'addStudent': studentDialog(null); break;
+  }
+});
+$('#introGear').onclick = settingsDialog;
+
+// ── 시작 ────────────────────────────────────────────────
+render();
+if (cfg().token) syncNow(true); else setTimeout(settingsDialog, 400);
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+</script>
+</body>
+</html>
