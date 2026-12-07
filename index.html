@@ -33,6 +33,8 @@ input, textarea, select { font: inherit; color: inherit; }
 #intro .inner { position: relative; max-width: 520px; margin: 0 auto; padding: calc(var(--safe-top) + 28px) 22px calc(var(--safe-bottom) + 28px); text-align: center; }
 #intro .logo { width: 96px; height: 96px; }
 #intro h1 { margin: 4px 0 4px; font-size: 38px; font-weight: 900; letter-spacing: .5px; }
+#intro h1 small { font-size: 16px; font-weight: 700; opacity: .8; letter-spacing: 0; }
+#intro .pick .home-gap { height: 84px; }
 #intro .ver { opacity: .82; font-size: 14px; }
 #intro .pick { margin-top: 26px; text-align: left; display: grid; gap: 10px; }
 #intro .pick h2 { font-size: 16px; margin: 0 0 2px; }
@@ -42,6 +44,26 @@ input, textarea, select { font: inherit; color: inherit; }
 .class-btn .nm { font-size: 19px; font-weight: 700; }
 .class-btn .en { font-size: 12px; opacity: .75; }
 .class-btn .n { margin-left: auto; color: var(--c); font-weight: 700; font-size: 16px; }
+.group-btn { padding: 22px 20px; border-width: 1.5px; border-radius: 22px; }
+.group-btn .nm { font-size: 22px; }
+.group-btn .en { font-size: 13px; }
+.group-btn .n { color: #fff; font-size: 24px; }
+#intro .intro-back { display: flex; align-items: center; gap: 8px; }
+#intro .intro-back button { color: #fff; background: none; border: 0; font-size: 15px; padding: 6px 4px; }
+#intro .intro-back h2 { margin: 0; }
+#intro .att-date { display: flex; align-items: center; background: rgba(255,255,255,.14); border-radius: 18px; padding: 4px; }
+#intro .att-date > button { color: #fff; background: none; border: 0; font-size: 26px; padding: 6px 14px; }
+#intro .att-date .lbl { position: relative; flex: 1; text-align: center; font-size: 17px; font-weight: 700; padding: 8px 0; }
+#intro .att-date .lbl small { display: block; font-size: 12px; font-weight: 400; opacity: .65; }
+#intro .att-date input { position: absolute; inset: 0; opacity: 0; width: 100%; }
+#intro .att-row { display: flex; gap: 10px; }
+#intro .att-card { cursor: pointer; flex: 1; background: rgba(255,255,255,.14); border: 1px solid var(--c); border-radius: 18px; padding: 14px 18px; }
+#intro .att-card b { display: block; font-size: 16px; }
+#intro .att-card span { display: block; font-size: 12px; opacity: .7; }
+#intro .att-card em { display: block; font-style: normal; font-weight: 900; font-size: 30px; color: var(--c); }
+#intro .att-card.big { padding: 18px; }
+#intro .att-card.big em { font-size: 40px; }
+#intro .att-note { font-size: 12px; opacity: .7; }
 #intro .gear { position: absolute; right: 10px; top: calc(var(--safe-top) + 10px); padding: 10px; z-index: 2; }
 #intro .note { margin-top: 18px; background: rgba(0,0,0,.35); border-radius: 14px; padding: 12px 14px; font-size: 14px; line-height: 1.5; text-align: left; }
 
@@ -125,6 +147,26 @@ table.grid th:first-child, table.grid td:first-child { text-align: left; positio
 .toggle { display: flex; align-items: center; justify-content: space-between; padding: 8px 0; }
 .toast { position: fixed; left: 50%; bottom: calc(90px + var(--safe-bottom)); transform: translateX(-50%); background: #263238; color: #fff; padding: 10px 16px; border-radius: 12px; font-size: 14px; z-index: 30; max-width: 90%; }
 .empty { text-align: center; color: var(--sub); padding: 40px 10px; }
+
+/* 랭킹 인쇄 / PDF (printRanking) */
+#printArea { display: none; }
+@media print {
+  @page { size: A4; margin: 12mm; }
+  body.printing > *:not(#printArea) { display: none !important; }
+  body.printing #printArea { display: block; color: #1a1c22; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  #printArea .ph { display: flex; justify-content: space-between; align-items: flex-end; border-bottom: 2.5pt solid #16213E; padding-bottom: 2mm; margin-bottom: 5mm; }
+  #printArea h1 { margin: 0; font-size: 20pt; color: #16213E; }
+  #printArea .pb { font-size: 8pt; color: #C88A00; font-weight: 700; letter-spacing: 1pt; }
+  #printArea .pc { background: #FFE27A; border-radius: 3mm; padding: 4mm 6mm; margin-bottom: 5mm; font-size: 13pt; }
+  #printArea table { width: 100%; border-collapse: collapse; font-size: 11pt; }
+  #printArea td { padding: 1.6mm 1mm; border-bottom: 0.4pt solid #ddd; }
+  #printArea .rk { width: 10mm; text-align: center; font-weight: 800; }
+  #printArea .nm { width: 32mm; font-weight: 700; }
+  #printArea .pt { width: 16mm; text-align: right; font-weight: 800; }
+  #printArea .pbar { height: 5mm; border-radius: 2.5mm; background: #3949AB; }
+  #printArea tr.first td { background: #FFF6D6; }
+  #printArea .pf { margin-top: 4mm; font-size: 8pt; color: #999; text-align: right; }
+}
 </style>
 </head>
 <body>
@@ -140,11 +182,10 @@ table.grid th:first-child, table.grid td:first-child { text-align: left; positio
     <rect x="79.6" y="35.4" width=".8" height="6" fill="#241A3D"/><rect x="78.3" y="36.9" width="3.4" height=".7" fill="#241A3D"/>
     <path d="M0 47 Q 35 43 70 47 T 100 46 V100 H0Z" fill="#241A3D"/>
   </svg>
-  <button class="gear icon-btn" id="introGear" aria-label="설정"><svg viewBox="0 0 24 24" style="fill:#fff"><path d="M19.4 13a7.6 7.6 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.4 7.4 0 0 0-1.7-1L15 3h-4l-.4 2.9c-.6.2-1.2.6-1.7 1l-2.5-1-2 3.5L6.5 11a7.6 7.6 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1c.5.4 1.1.8 1.7 1L11 21h4l.4-2.9c.6-.2 1.2-.6 1.7-1l2.5 1 2-3.5L19.4 13zM13 15.5A3.5 3.5 0 1 1 13 8.5a3.5 3.5 0 0 1 0 7z"/></svg></button>
+  <button class="gear icon-btn" id="introGear" aria-label="설정"><svg viewBox="0 0 24 24" style="fill:#fff"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg></button>
   <div class="inner">
     <svg class="logo" viewBox="0 0 108 108" aria-hidden="true"><circle cx="54" cy="54" r="29" fill="none" stroke="#F5B700" stroke-width="2.5"/><path fill="#fff" d="M50.5 33h7v12h11v7h-11v23h-7V52h-11v-7h11z"/><path fill="#FFE27A" d="M70 31l1.6 5.4L77 38l-5.4 1.6L70 45l-1.6-5.4L63 38l5.4-1.6z"/></svg>
-    <h1>EM CLASS</h1>
-    <div class="ver">영어예배 반모임 관리 · 웹 <span id="ver"></span></div>
+    <h1>EM CLASS <small id="ver"></small></h1>
     <div class="pick" id="pick"></div>
   </div>
 </div>
@@ -159,8 +200,9 @@ table.grid th:first-child, table.grid td:first-child { text-align: left; positio
 
 <script>
 'use strict';
-const APP_VERSION = '1.0.2';
+const APP_VERSION = '1.2.1';
 const SHARED_PATH = 'shared/class-data.json';
+const ADULTS_PATH = 'shared/adults.json'; // 성인 명단 (안드로이드 AdultFile 과 같은 형식)
 const ROSTER_PATH = 'roster.json';
 
 // ── 저장 (이 기기 localStorage) ─────────────────────────────
@@ -236,6 +278,15 @@ function classTypeMap(c) {
 function forGroup(c, g) { if (!g || fixedType(c)) return c; const o = classTypeMap(c)[g]; return o ? { ...c, type: o.type, points: o.points } : c; }
 function shownFor(c, g) { return g === 'UNASSIGNED' || !c.classes || String(c.classes).split(',').map(s => s.trim()).includes(g); }
 const scored = c => c.type !== T.TEXT;
+// 출제: 문제·정답을 글 칸(t)에 "Q: 문제\nA: 정답" 으로 (안드로이드 Quiz 와 같은 규칙)
+const isQuiz = c => c.code === 'QUIZ' && c.type !== T.TEXT;
+function quizEncode(q, a) { q = q.trim(); a = a.trim(); return q || a ? `Q: ${q}\nA: ${a}` : ''; }
+function quizDecode(t) {
+  t = t || '';
+  if (!t.startsWith('Q: ')) return [t.trim(), ''];
+  const i = t.indexOf('\nA: ');
+  return i < 0 ? [t.slice(3).trim(), ''] : [t.slice(3, i).trim(), t.slice(i + 4).trim()];
+}
 
 // ── GitHub (bestWorshiper 와 같은 방식) ──────────────────────
 class GhError extends Error { constructor(m, status) { super(m); this.status = status; } }
@@ -320,6 +371,31 @@ function mergeShared(base, local, remote) {
 }
 const content = f => f && JSON.stringify({ s: f.settings, e: f.entries, v: f.evangelisms });
 
+// ── 성인 명단 (shared/adults.json, 안드로이드 AdultMerge 와 같은 규칙) ──
+const DEFAULT_KINDS = [{ id: 'PASTOR', name: '교역자', withChild: false }, { id: 'PARENT', name: '학부모', withChild: true }, { id: 'OTHER', name: '기타', withChild: false }];
+const RELATIONS = ['아버지', '어머니', '할아버지', '할머니', '기타'];
+const normKind = k => ({ id: k.id, name: k.name || '', withChild: !!k.withChild });
+const normAdult = a => ({ uid: a.uid, name: a.name || '', kind: a.kind || '', phone: a.phone || '', child: a.child || '', relation: a.relation || '', active: a.active !== false });
+const normAttend = x => ({ d: x.d, a: x.a });
+function normAdults(f) {
+  return {
+    format: 1, updatedAt: f?.updatedAt || '', updatedBy: f?.updatedBy || '',
+    kinds: (f?.kinds ?? DEFAULT_KINDS).map(normKind),
+    adults: (f?.adults || []).map(normAdult),
+    attend: (f?.attend || []).map(normAttend),
+  };
+}
+function mergeAdults(base, local, remote) {
+  const b = base ? normAdults(base) : { kinds: [], adults: [], attend: [] }, l = normAdults(local), r = remote ? normAdults(remote) : l;
+  const kinds = !remote ? l.kinds : (base && same(l.kinds, b.kinds) ? r.kinds : l.kinds); // 카테고리는 안드로이드만 바꿈
+  const m = k => arr => new Map(arr.map(x => [k(x), x]));
+  const adults = [...merge3(m(a => a.uid)(b.adults), m(a => a.uid)(l.adults), m(a => a.uid)(r.adults)).values()].sort((x, y) => cmp(x.uid, y.uid));
+  const ak = x => x.d + '|' + x.a;
+  const attend = [...merge3(m(ak)(b.attend), m(ak)(l.attend), m(ak)(r.attend)).values()].sort((x, y) => cmp(x.d, y.d) || cmp(x.a, y.a));
+  return { ...l, kinds, adults, attend };
+}
+const adultContent = f => f && JSON.stringify({ k: f.kinds, a: f.adults, t: f.attend });
+
 // ── 상태 ────────────────────────────────────────────────
 const state = {
   shared: LS.get('local', null) ? normFile(LS.get('local', null)) : null, // 이 기기 작업본
@@ -327,11 +403,14 @@ const state = {
   group: LS.get('group', null),
   tab: 'meeting',
   date: sundayOf(todayStr()),
+  introPage: 'home', attDate: sundayOf(todayStr()), // 첫 화면: home(반 선택·참석현황) / classes / attend
   month: todayStr().slice(0, 7),
   reviewMode: 0, reviewDate: null,
   rankMode: 'month', rankYear: new Date().getFullYear(),
   stuQuery: '', stuAll: false, stuInactive: false, missingOn: false, missing: [],
   sync: { busy: false, msg: LS.get('syncMsg', ''), err: false },
+  adults: LS.get('adults', null) ? normAdults(LS.get('adults', null)) : null, // 성인 명단 작업본
+  adultKind: '', adultInactive: false,
   dirty: LS.get('dirty', false),
 };
 
@@ -403,7 +482,9 @@ async function syncNow(quiet = false) {
     try {
       await syncRoster();
       await syncShared();
-      setSync(false, `저장됨 · ${hm()}`);
+      let adultErr = '';
+      try { await syncAdults(); } catch (e) { adultErr = ` · 성인 명단 실패: ${e.message}`; }
+      setSync(false, `저장됨 · ${hm()}${adultErr}`, !!adultErr);
     } catch (e) {
       setSync(false, `맞추기 실패 · ${e.message}`, true);
       if (!quiet) toast(e.message);
@@ -440,6 +521,37 @@ async function syncShared() {
     return;
   }
   throw new Error('다른 기기와 동시에 저장하느라 맞추지 못했어요. 잠시 뒤 다시 해 주세요.');
+}
+let adultSeq = 0;
+function markAdultsDirty() {
+  adultSeq++;
+  LS.set('adults', state.adults);
+  state.dirty = true; LS.set('dirty', true);
+  renderSync();
+  clearTimeout(syncTimer); syncTimer = setTimeout(() => syncNow(true), 2500);
+}
+async function syncAdults() {
+  const c = dataCfg();
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const got = await ghGetText(c, ADULTS_PATH);
+    const remote = got ? normAdults(JSON.parse(got.text)) : null;
+    const base = LS.get('adultsBase', null);
+    const seq = adultSeq;
+    // 처음(이 기기에 작업본 없음)이면 저장소 내용을 그대로 받는다
+    const local = state.adults ? structuredClone(state.adults) : (remote || normAdults(null));
+    const merged = mergeAdults(base, local, remote);
+    merged.updatedAt = nowStamp(); merged.updatedBy = 'web' + (cfg().who ? ':' + cfg().who : '');
+    if (adultContent(merged) !== adultContent(remote)) {
+      try { await ghPutText(c, ADULTS_PATH, JSON.stringify(merged, null, 1), `성인 명단 맞춤 (웹${cfg().who ? ' · ' + cfg().who : ''})`, got?.sha); }
+      catch (e) { if (e.status === 409 || e.status === 422) continue; throw e; }
+    }
+    LS.set('adultsBase', merged);
+    if (seq !== adultSeq) { state.adults = mergeAdults(local, state.adults, merged); clearTimeout(syncTimer); syncTimer = setTimeout(() => syncNow(true), 1500); }
+    else state.adults = merged;
+    LS.set('adults', state.adults);
+    return;
+  }
+  throw new Error('다른 기기와 동시에 저장하느라 맞추지 못했어요.');
 }
 async function syncRoster() {
   const got = await ghGetText(rosterCfg(), ROSTER_PATH);
@@ -521,6 +633,8 @@ const ICON = {
   ranking: '<path d="M12 17.3 18.2 21l-1.6-7L22 9.2l-7.2-.6L12 2 9.2 8.6 2 9.2 7.4 14l-1.6 7z"/>',
   students: '<path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm0 2c-2.7 0-8 1.3-8 4v2h16v-2c0-2.7-5.3-4-8-4z"/>',
   home: '<path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"/>',
+  menu: '<path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/>',
+  share: '<path d="M18 16a3 3 0 0 0-2.4 1.2l-7-3.5a3 3 0 0 0 0-1.4l7-3.5A3 3 0 1 0 15 7l-7 3.5a3 3 0 1 0 0 3L15 17a3 3 0 1 0 3-1z"/>',
   gear: '<path d="M19.4 13a7.6 7.6 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.4 7.4 0 0 0-1.7-1L15 3h-4l-.4 2.9c-.6.2-1.2.6-1.7 1l-2.5-1-2 3.5L6.5 11a7.6 7.6 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1c.5.4 1.1.8 1.7 1L11 21h4l.4-2.9c.6-.2 1.2-.6 1.7-1l2.5 1 2-3.5L19.4 13zM13 15.5A3.5 3.5 0 1 1 13 8.5a3.5 3.5 0 0 1 0 7z"/>',
 };
 const svg = k => `<svg viewBox="0 0 24 24">${ICON[k]}</svg>`;
@@ -530,23 +644,25 @@ function render() {
   if (!state.group) { renderIntro(); return; }
   $('#intro').classList.add('hidden'); $('#app').classList.remove('hidden');
   renderNav(); renderSync();
+  if (state.group === 'ADULTS') { renderAdults(); return; }
   if (!state.shared) {
     $('#hdr').innerHTML = header('EM CLASS', '');
-    $('#main').innerHTML = `<div class="empty">${cfg().token ? '기록을 불러오는 중…' : '오른쪽 위 톱니바퀴에서 토큰을 넣어 주세요.'}</div>`;
+    $('#main').innerHTML = `<div class="empty">${cfg().token ? '기록을 불러오는 중…' : '오른쪽 위 ☰ 버튼에서 토큰을 넣어 주세요.'}</div>`;
     return;
   }
   ({ meeting: renderMeeting, review: renderReview, ranking: renderRanking, students: renderStudents })[state.tab]();
 }
 function header(title, sub, extra = '') {
-  const n = className(state.group);
+  const n = state.group === 'ADULTS' ? { ko: '성인', en: 'Adults' } : className(state.group);
   return `<div class="row"><h1>${esc(title)}</h1><span class="badge">${esc(n.ko)} · ${esc(n.en)}</span>
-    <button class="icon-btn" data-act="settings" aria-label="설정">${svg('gear')}</button></div>
+    <button class="icon-btn" data-act="settings" aria-label="설정">${svg('menu')}</button></div>
     ${sub ? `<div class="sub">${esc(sub)}</div>` : ''}${extra}`;
 }
 function renderNav() {
   const tabs = [['meeting', '반모임'], ['review', '리뷰'], ['ranking', '랭킹'], ['students', '학생']];
-  $('#nav').innerHTML = tabs.map(([k, l]) => `<button class="${state.tab === k ? 'on' : ''}" data-tab="${k}">${svg(k)}<span>${l}</span></button>`).join('')
-    + `<button data-act="home">${svg('home')}<span>처음</span></button>`;
+  if (state.group === 'ADULTS') { $('#nav').innerHTML = `<button data-act="home">${svg('home')}<span>처음</span></button><button class="on">${svg('students')}<span>성인</span></button>`; return; }
+  $('#nav').innerHTML = `<button data-act="home">${svg('home')}<span>처음</span></button>`
+    + tabs.map(([k, l]) => `<button class="${state.tab === k ? 'on' : ''}" data-tab="${k}">${svg(k)}<span>${l}</span></button>`).join('');
 }
 function renderSync() {
   const el = $('#sync'); if (!el) return;
@@ -562,7 +678,68 @@ function renderIntro() {
   const counts = {};
   for (const s of students()) if (s.active !== false) counts[classOf(s)] = (counts[classOf(s)] || 0) + 1;
   const hasToken = !!cfg().token;
-  let html = '<h2>반을 선택하세요</h2>';
+  let html = '';
+  if (state.introPage === 'attend') html = attendanceHtml();
+  else if (state.introPage !== 'classes') {
+    // 처음: 반 선택 · 참석현황 두 묶음
+    html = `<div class="home-gap"></div><button class="class-btn group-btn" style="--c:#8AB6FF" data-intro="classes"><span class="dot"></span>
+      <span><div class="nm">반 선택</div><div class="en">Classes · 반별 반모임 · 성인 명단</div></span><span class="n">›</span></button>
+      <button class="class-btn group-btn" style="--c:#7FC8A9" data-intro="attend"><span class="dot"></span>
+      <span><div class="nm">참석현황</div><div class="en">Attendance · 날짜별 참석 인원</div></span><span class="n">›</span></button>`;
+  } else html = classesHtml(counts);
+  if (!hasToken) html += `<div class="note">처음 쓰시나요? 오른쪽 위 ☰ 버튼을 눌러 관리자에게 받은 <b>토큰</b>을 넣어 주세요. 토큰은 이 기기에만 저장됩니다.</div>`;
+  else if (state.sync.err) html += `<div class="note">${esc(state.sync.msg)}</div>`;
+  $('#pick').innerHTML = html;
+  const di = $('#attDate'); if (di) di.onchange = e => { if (e.target.value) { state.attDate = e.target.value; render(); } };
+}
+
+/** 참석 인원 (안드로이드 Attendance.count 와 같은 규칙): 아이들은 그날 '출석' 체크, 성인은 성인 명단 '참석' */
+function attendanceCount(d) {
+  const ids = new Set(students().map(s => s.uid));
+  const attIds = new Set(cats().filter(c => c.code === 'ATTEND').map(c => c.uid));
+  const sm = studentMap();
+  const order = CLASSES.map(c => c.id);
+  const kids = [...new Set((state.shared?.entries || []).filter(e => e.d === d && attIds.has(e.c) && ids.has(e.s)).map(e => e.s))]
+    .map(u => sm.get(u)).sort((a, b) => order.indexOf(classOf(a)) - order.indexOf(classOf(b)) || cmp(displayName(a), displayName(b)))
+    .map(st => `${displayName(st)} · ${className(classOf(st)).ko}`);
+  const f = state.adults || { kinds: [], adults: [], attend: [] };
+  const kinds = new Map(f.kinds.map(k => [k.id, k.name])), korder = f.kinds.map(k => k.id);
+  const ab = new Map(f.adults.map(a => [a.uid, a]));
+  const ki = a => { const i = korder.indexOf(a.kind); return i < 0 ? 999 : i; };
+  const adults = [...new Set(f.attend.filter(x => x.d === d && ab.has(x.a)).map(x => x.a))]
+    .map(u => ab.get(u)).sort((a, b) => ki(a) - ki(b) || cmp(a.name, b.name))
+    .map(a => a.name + (kinds.has(a.kind) ? ` · ${kinds.get(a.kind)}` : ''));
+  return { kids, adults, total: kids.length + adults.length };
+}
+
+function attendanceHtml() {
+  const d = state.attDate;
+  const ready = !!state.shared;
+  const n = attendanceCount(d);
+  const v = k => ready ? (k === 'total' ? n.total : n[k].length) + '명' : '–';
+  return `<div class="intro-back"><button data-intro="home">‹ 처음</button><h2>참석현황</h2></div>
+    <div class="att-date"><button data-act="attPrev" aria-label="지난주">‹</button>
+      <div class="lbl">${esc(d.slice(0, 4))}년 ${fmtMD(d)}<small>눌러서 날짜 바꾸기</small><input type="date" id="attDate" value="${d}"></div>
+      <button data-act="attNext" aria-label="다음 주">›</button></div>
+    <div class="att-card big" style="--c:#FFE9B0" data-attlist="total"><b>전체</b><span>Total</span><em>${v('total')}</em></div>
+    <div class="att-row"><div class="att-card" style="--c:#8AB6FF" data-attlist="kids"><b>아이들</b><span>반모임 출석</span><em>${v('kids')}</em></div>
+      <div class="att-card" style="--c:#FFB38A" data-attlist="adults"><b>성인</b><span>성인 참석</span><em>${v('adults')}</em></div></div>
+    <div class="att-note">${ready ? "숫자를 누르면 명단을 볼 수 있어요. 아이들은 반모임의 '출석', 성인은 성인 명단의 '참석'으로 셉니다." : '기록을 불러오면 인원이 보여요.'}</div>`;
+}
+
+/** 참석현황에서 숫자를 누르면 그날 명단 */
+function attendanceList(kind) {
+  if (!state.shared) return;
+  const n = attendanceCount(state.attDate);
+  const title = { total: '전체', kids: '아이들', adults: '성인' }[kind];
+  const names = kind === 'total' ? [...n.kids, ...n.adults] : n[kind];
+  dialog(`<h3>${esc(title)} · ${names.length}명</h3><div class="muted">${esc(state.attDate.slice(0, 4))}년 ${fmtMD(state.attDate)}</div>
+    <div style="margin:10px 0;max-height:55vh;overflow:auto;line-height:1.9">${names.length ? names.map((x, i) => `${i + 1}. ${esc(x)}`).join('<br>') : '<span class="muted">참석한 사람이 없어요.</span>'}</div>
+    <div class="row"><span class="grow"></span><button class="btn" data-close>닫기</button></div>`, (el, close) => { el.querySelector('[data-close]').onclick = close; });
+}
+
+function classesHtml(counts) {
+  let html = '<div class="intro-back"><button data-intro="home">‹ 처음</button><h2>반을 선택하세요</h2></div>';
   for (const c of CLASSES) {
     const n = counts[c.id] || 0;
     if (c.id === 'UNASSIGNED' && !n) continue;
@@ -570,9 +747,10 @@ function renderIntro() {
     html += `<button class="class-btn" style="--c:${c.color}" data-pick="${c.id}"><span class="dot"></span>
       <span><div class="nm">${esc(nm.ko)}</div><div class="en">${esc(nm.en)} · ${esc(c.range)}</div></span><span class="n">${state.roster ? n + '명' : ''}</span></button>`;
   }
-  if (!hasToken) html += `<div class="note">처음 쓰시나요? 오른쪽 위 톱니바퀴를 눌러 관리자에게 받은 <b>토큰</b>을 넣어 주세요. 토큰은 이 기기에만 저장됩니다.</div>`;
-  else if (state.sync.err) html += `<div class="note">${esc(state.sync.msg)}</div>`;
-  $('#pick').innerHTML = html;
+  const adultN = (state.adults?.adults || []).filter(a => a.active).length;
+  html += `<button class="class-btn" style="--c:#FFB38A" data-pick="ADULTS"><span class="dot"></span>
+    <span><div class="nm">성인</div><div class="en">Adults · 교역자 · 학부모 · 기타</div></span><span class="n">${state.adults ? adultN + '명' : ''}</span></button>`;
+  return html;
 }
 
 // 반모임
@@ -607,7 +785,8 @@ function renderMeeting() {
     let chips = '';
     for (const c of meetingCats) {
       const e = dayEntries.get(s.uid + '|' + c.uid);
-      if (c.type === T.CHECK) chips += `<button class="chip ${e ? 'on' : ''}" data-check="${esc(s.uid)}|${esc(c.uid)}">${e ? '✓ ' : ''}${esc(c.name)}</button>`;
+      if (isQuiz(c)) chips += `<button class="chip ${e ? 'on' : ''}" data-quiz="${esc(s.uid)}|${esc(c.uid)}">${e ? '✓ ' : '✎ '}${esc(c.name)}${e && e.t ? ' · 문제 있음' : ''}</button>`;
+      else if (c.type === T.CHECK) chips += `<button class="chip ${e ? 'on' : ''}" data-check="${esc(s.uid)}|${esc(c.uid)}">${e ? '✓ ' : ''}${esc(c.name)}</button>`;
       else if (c.type === T.NUMBER) chips += `<button class="chip ${e ? 'on' : ''}" data-num="${esc(s.uid)}|${esc(c.uid)}">✎ ${esc(c.name)}${e ? ' ' + fp(e.p) : ''}</button>`;
       else chips += `<button class="chip text ${e ? 'on' : ''}" data-text="${esc(s.uid)}|${esc(c.uid)}">✎ ${esc(c.name)}${e ? ': ' + esc(e.t || fp(e.p)) : ''}</button>`;
     }
@@ -664,7 +843,7 @@ function renderReview() {
 }
 
 // 랭킹
-function renderRanking() {
+function rankData() {
   const v = view();
   const yearly = state.rankMode === 'year';
   const prefix = yearly ? String(state.rankYear) : state.month;
@@ -677,11 +856,16 @@ function renderRanking() {
     .sort((a, b) => b.p - a.p || cmp(displayName(a.s), displayName(b.s)));
   let prev = NaN, prevRank = 0;
   rows.forEach((r, i) => { r.rank = (!isNaN(prev) && Math.abs(r.p - prev) < 1e-9) ? prevRank : i + 1; prev = r.p; prevRank = r.rank; });
+  return { rows, label, yearly };
+}
+function renderRanking() {
+  const { rows, label, yearly } = rankData();
   const total = rows.reduce((a, r) => a + r.p, 0);
   $('#hdr').innerHTML = header('랭킹', '점수 순위',
     `<div class="seg"><button class="${!yearly ? 'on' : ''}" data-rank="month">월별</button><button class="${yearly ? 'on' : ''}" data-rank="year">연간</button></div>
      <div class="datebar"><button data-act="rankPrev">‹</button><div class="lbl">${label}</div><button data-act="rankNext">›</button></div>
-     <div class="stats"><div class="stat"><b>${rows.length}</b><span>참여 학생</span></div><div class="stat"><b>${fp(total)}</b><span>총 점수</span></div></div>`);
+     <div class="stats"><div class="stat"><b>${rows.length}</b><span>참여 학생</span></div><div class="stat"><b>${fp(total)}</b><span>총 점수</span></div>
+       <button class="stat" data-act="rankShare" style="color:#fff;text-align:center"><b style="font-size:16px">${svg('share').replace('<svg', '<svg style="width:20px;height:20px;fill:#fff;vertical-align:middle"')}</b><span>공유</span></button></div>`);
   if (!rows.length) { $('#main').innerHTML = `<div class="empty">${label}에 기록된 점수가 없어요.</div>`; return; }
   const champs = rows.filter(r => r.rank === 1 && r.p > 0);
   const max = Math.max(...rows.map(r => r.p), 1);
@@ -689,6 +873,160 @@ function renderRanking() {
   html += rows.map(r => `<div class="card row">${r.p > 0 ? `<span class="rank ${r.rank <= 3 ? 'r' + r.rank : ''}">${r.rank}</span>` : '<span class="rank">–</span>'}
     ${avatar(r.s)}<div class="grow"><div class="row"><b class="grow">${esc(displayName(r.s))}</b><span class="pts">${fp(r.p)}점</span></div><div class="bar" style="width:${(r.p / max * 100).toFixed(1)}%"></div></div></div>`).join('');
   $('#main').innerHTML = html;
+}
+
+// 성인
+function renderAdults() {
+  const f = state.adults || normAdults(null);
+  const d = state.date;
+  const kindName = new Map(f.kinds.map(k => [k.id, k.name]));
+  const order = id => { const i = f.kinds.findIndex(k => k.id === id); return i < 0 ? 99 : i; };
+  const came = new Set(f.attend.filter(x => x.d === d).map(x => x.a));
+  const list = f.adults.filter(a => state.adultInactive || a.active).filter(a => !state.adultKind || a.kind === state.adultKind)
+    .sort((a, b) => order(a.kind) - order(b.kind) || cmp(a.name, b.name));
+  $('#hdr').innerHTML = header('성인', '교역자 · 학부모 · 기타',
+    `<div class="datebar"><button data-act="prevWeek">‹</button><div class="lbl">${fmtMD(d)}<input type="date" id="dateInput" value="${d}"></div><button data-act="nextWeek">›</button></div>
+     <div class="stats"><div class="stat"><b>${f.adults.filter(a => came.has(a.uid)).length}</b><span>참석</span></div><div class="stat"><b>${f.adults.filter(a => a.active).length}</b><span>전체</span></div></div>`);
+  let html = `<div class="scroll-x"><button class="chip ${!state.adultKind ? 'on' : ''}" data-akind="">전체</button>${f.kinds.map(k =>
+    `<button class="chip ${state.adultKind === k.id ? 'on' : ''}" data-akind="${esc(k.id)}">${esc(k.name)}</button>`).join('')}
+    <button class="chip ${state.adultInactive ? 'on' : ''}" data-act="adultInactive">비활성 포함</button></div>`;
+  for (const a of list) {
+    const on = came.has(a.uid);
+    const sub = [a.child && `자녀 ${a.child}${a.relation ? ` (${a.relation})` : ''}`, a.phone, !a.active && '비활성'].filter(Boolean).join(' · ');
+    html += `<div class="card row" data-aedit="${esc(a.uid)}" style="opacity:${a.active ? 1 : .5}"><div class="grow">
+      <div class="name">${esc(a.name)}<small>${esc(kindName.get(a.kind) || '(카테고리 없음)')}</small></div>${sub ? `<div class="muted">${esc(sub)}</div>` : ''}</div>
+      ${a.phone ? `<a href="tel:${esc(a.phone)}" class="btn ghost" onclick="event.stopPropagation()">📞</a>` : ''}
+      <button class="chip ${on ? 'on' : ''}" data-aatt="${esc(a.uid)}">${on ? '✓ 참석' : '참석?'}</button></div>`;
+  }
+  if (!list.length) html += `<div class="empty">${state.adults ? '등록된 성인이 없어요.' : (cfg().token ? '성인 명단을 불러오는 중…' : '오른쪽 위 ☰ 에서 토큰을 넣어 주세요.')}</div>`;
+  html += `<button class="fab" data-act="addAdult">+ 성인 추가</button>`;
+  $('#main').innerHTML = html;
+  $('#dateInput').onchange = e => { if (e.target.value) { state.date = e.target.value; render(); } };
+}
+function adultDialog(a) {
+  const f = state.adults || normAdults(null);
+  const isNew = !a;
+  a = a || { uid: newUid('a-'), name: '', kind: f.kinds[0]?.id || '', phone: '', child: '', relation: '', active: true };
+  const names = [...new Set(students().filter(s => s.active !== false).map(displayName))].sort();
+  dialog(`<h2>${isNew ? '성인 추가' : '성인 정보'}</h2>
+    <label class="field"><span>성명 *</span><input id="a_name" value="${esc(a.name)}"></label>
+    <label class="field"><span>카테고리</span><select id="a_kind">${f.kinds.map(k => `<option value="${esc(k.id)}" ${a.kind === k.id ? 'selected' : ''}>${esc(k.name)}</option>`).join('')}</select></label>
+    <label class="field"><span>폰번호</span><input id="a_phone" type="tel" value="${esc(a.phone)}"></label>
+    <div id="a_childBox">
+      <label class="field"><span>자녀 성명 (학생 명단에서 고르거나 직접 입력)</span><input id="a_child" list="a_names" value="${esc(a.child)}"><datalist id="a_names">${names.map(n => `<option value="${esc(n)}">`).join('')}</datalist></label>
+      <label class="field"><span>관계</span><select id="a_relation"><option value="">선택</option>${RELATIONS.map(r => `<option ${a.relation === r ? 'selected' : ''}>${r}</option>`).join('')}</select></label>
+    </div>
+    ${isNew ? '' : `<label class="toggle"><span><b>활동 중</b></span><input type="checkbox" id="a_active" ${a.active ? 'checked' : ''} style="width:22px;height:22px"></label>`}
+    <div class="btns">${isNew ? '' : '<button class="btn danger" id="del">삭제</button>'}<button class="btn ghost" id="cancel">취소</button><button class="btn primary" id="ok">저장</button></div>`, (el, close) => {
+    const kindSel = el.querySelector('#a_kind');
+    const showChild = () => { el.querySelector('#a_childBox').classList.toggle('hidden', !f.kinds.find(k => k.id === kindSel.value)?.withChild); };
+    kindSel.onchange = showChild; showChild();
+    el.querySelector('#cancel').onclick = close;
+    el.querySelector('#del')?.addEventListener('click', () => {
+      if (!confirm(`${a.name} 님과 참석 기록을 모두 지울까요? 기록을 남기려면 '활동 중'을 끄세요.`)) return;
+      const cur = state.adults || normAdults(null);
+      state.adults = { ...cur, adults: cur.adults.filter(x => x.uid !== a.uid), attend: cur.attend.filter(x => x.a !== a.uid) };
+      markAdultsDirty(); render(); close();
+    });
+    el.querySelector('#ok').onclick = () => {
+      const v = k => el.querySelector('#a_' + k).value.trim();
+      const withChild = !!f.kinds.find(k => k.id === kindSel.value)?.withChild;
+      const rec = normAdult({ ...a, name: v('name'), kind: kindSel.value, phone: v('phone'), child: withChild ? v('child') : '', relation: withChild ? v('relation') : '',
+        active: isNew ? true : el.querySelector('#a_active').checked });
+      if (!rec.name) { toast('성명을 넣어 주세요.'); return; }
+      const cur = state.adults || normAdults(null);
+      const i = cur.adults.findIndex(x => x.uid === rec.uid);
+      const list = [...cur.adults]; if (i >= 0) list[i] = rec; else list.push(rec);
+      state.adults = { ...cur, adults: list };
+      markAdultsDirty(); render(); close(); toast('저장했어요.');
+    };
+  });
+}
+function toggleAdultAttend(uid) {
+  const cur = state.adults || normAdults(null);
+  const d = state.date;
+  const has = cur.attend.some(x => x.d === d && x.a === uid);
+  state.adults = { ...cur, attend: has ? cur.attend.filter(x => !(x.d === d && x.a === uid)) : [...cur.attend, { d, a: uid }] };
+  markAdultsDirty(); render();
+}
+
+// 랭킹 공유: 이미지(카톡 등) 또는 인쇄 / PDF
+function rankShareDialog() {
+  const { rows, label } = rankData();
+  if (!rows.length) { toast('공유할 랭킹이 없어요.'); return; }
+  dialog(`<h2>랭킹 공유 · ${esc(label)}</h2>
+    <div class="muted">${esc(className(state.group).ko)} · ${rows.length}명</div>
+    <div class="btns" style="justify-content:stretch"><button class="btn ghost" id="img" style="flex:1;border:1px solid var(--primary)">이미지로 공유</button><button class="btn primary" id="prt" style="flex:1">인쇄 / PDF</button></div>`, (el, close) => {
+    el.querySelector('#img').onclick = async () => { close(); await shareRankImage(rows, label); };
+    el.querySelector('#prt').onclick = () => { close(); printRanking(rows, label); };
+  });
+}
+function rankCanvas(rows, label) {
+  const W = 1080, top = 210, rowH = 74, scale = 1;
+  const champs = rows.filter(r => r.rank === 1 && r.p > 0);
+  const H = top + (champs.length ? 150 : 0) + rows.length * rowH + 70;
+  const cv = document.createElement('canvas'); cv.width = W * scale; cv.height = H * scale;
+  const g = cv.getContext('2d'); g.scale(scale, scale);
+  const font = (w, px) => `${w} ${px}px -apple-system, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif`;
+  g.fillStyle = '#fff'; g.fillRect(0, 0, W, H);
+  const grad = g.createLinearGradient(0, 0, W, 0); grad.addColorStop(0, '#16213E'); grad.addColorStop(1, '#3949AB');
+  g.fillStyle = grad; g.fillRect(0, 0, W, 170);
+  g.fillStyle = '#FFE27A'; g.font = font(700, 26); g.fillText('EM CLASS RANKING', 56, 62);
+  g.fillStyle = '#fff'; g.font = font(900, 54); g.fillText(`${className(state.group).ko} 랭킹`, 56, 128);
+  g.font = font(700, 32); g.textAlign = 'right'; g.fillText(label, W - 56, 128); g.textAlign = 'left';
+  let y = top;
+  if (champs.length) {
+    const cg = g.createLinearGradient(56, 0, W - 56, 0); cg.addColorStop(0, '#C88A00'); cg.addColorStop(.4, '#F5B700'); cg.addColorStop(.6, '#FFE27A'); cg.addColorStop(1, '#F5B700');
+    g.fillStyle = cg; g.beginPath(); g.roundRect ? g.roundRect(56, y, W - 112, 120, 24) : g.rect(56, y, W - 112, 120); g.fill();
+    g.fillStyle = '#16213E'; g.font = font(700, 26); g.fillText(`👑 ${label} 1등`, 90, y + 46);
+    g.font = font(900, 42); g.fillText(`${champs.map(r => displayName(r.s)).join(', ')}  ${fp(champs[0].p)}점`, 90, y + 98);
+    y += 150;
+  }
+  const max = Math.max(...rows.map(r => r.p), 1);
+  const medal = ['#F5B700', '#9EA7B8', '#C27C4E'];
+  for (const r of rows) {
+    const cy = y + rowH / 2;
+    if (r.rank === 1 && r.p > 0) { g.fillStyle = '#FFF6D6'; g.fillRect(40, y + 4, W - 80, rowH - 8); }
+    g.fillStyle = r.p > 0 && r.rank <= 3 ? medal[r.rank - 1] : '#E6E8F2';
+    g.beginPath(); g.arc(90, cy, 24, 0, Math.PI * 2); g.fill();
+    g.fillStyle = r.p > 0 && r.rank <= 3 ? '#fff' : '#333'; g.font = font(800, 24); g.textAlign = 'center'; g.fillText(r.p > 0 ? String(r.rank) : '–', 90, cy + 9); g.textAlign = 'left';
+    g.fillStyle = '#1B1F2A'; g.font = font(700, 30); g.fillText(displayName(r.s), 136, cy + 11);
+    const bx = 400, bw = W - bx - 190;
+    g.fillStyle = '#EEF0F7'; g.fillRect(bx, cy - 12, bw, 24);
+    g.fillStyle = r.p > 0 && r.rank <= 3 ? medal[r.rank - 1] : '#3949AB'; g.fillRect(bx, cy - 12, bw * r.p / max, 24);
+    g.fillStyle = '#16213E'; g.font = font(800, 30); g.textAlign = 'right'; g.fillText(`${fp(r.p)}점`, W - 56, cy + 11); g.textAlign = 'left';
+    y += rowH;
+  }
+  g.fillStyle = '#999'; g.font = font(400, 22); g.textAlign = 'right'; g.fillText(`${todayStr()} · EM CLASS`, W - 56, H - 28);
+  return cv;
+}
+async function shareRankImage(rows, label) {
+  const cv = rankCanvas(rows, label);
+  const blob = await new Promise(res => cv.toBlob(res, 'image/png'));
+  const name = `랭킹_${className(state.group).ko}_${label.replace(/\s/g, '')}.png`;
+  const file = new File([blob], name, { type: 'image/png' });
+  try {
+    if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: `${label} 랭킹` }); return; }
+  } catch (e) { if (e.name === 'AbortError') return; }
+  // 공유를 못 하는 브라우저: 내려받기
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  toast('이미지를 저장했어요.');
+}
+function printRanking(rows, label) {
+  const max = Math.max(...rows.map(r => r.p), 1);
+  const champs = rows.filter(r => r.rank === 1 && r.p > 0);
+  let area = $('#printArea');
+  if (!area) { area = document.createElement('div'); area.id = 'printArea'; document.body.appendChild(area); }
+  area.innerHTML = `<div class="ph"><div><div class="pb">EM CLASS RANKING</div><h1>${esc(className(state.group).ko)} 랭킹</h1></div><div>${esc(label)}</div></div>
+    ${champs.length ? `<div class="pc">👑 ${esc(label)} 1등 <b>${esc(champs.map(r => displayName(r.s)).join(', '))}</b> ${fp(champs[0].p)}점</div>` : ''}
+    <table>${rows.map(r => `<tr class="${r.rank === 1 && r.p > 0 ? 'first' : ''}"><td class="rk">${r.p > 0 ? r.rank : '–'}</td><td class="nm">${esc(displayName(r.s))}</td>
+      <td><div class="pbar" style="width:${(r.p / max * 100).toFixed(1)}%"></div></td><td class="pt">${fp(r.p)}</td></tr>`).join('')}</table>
+    <div class="pf">출력일 ${todayStr()}</div>`;
+  document.body.classList.add('printing');
+  const done = () => { document.body.classList.remove('printing'); window.removeEventListener('afterprint', done); };
+  window.addEventListener('afterprint', done);
+  setTimeout(() => { window.print(); setTimeout(done, 1000); }, 50);
 }
 
 // 학생
@@ -767,6 +1105,22 @@ function textDialog(st, c) {
     el.querySelector('#del')?.addEventListener('click', () => { setEntry(state.date, st.uid, c.uid, null); close(); });
   });
 }
+function quizDialog(st, c) {
+  const e = getEntry(state.date, st.uid, c.uid);
+  const [q, a] = quizDecode(e?.t);
+  dialog(`<h2>${esc(displayName(st))} · ${esc(c.name)}</h2>
+    <label class="field"><span>출제 문제</span><textarea id="qIn">${esc(q)}</textarea></label>
+    <label class="field"><span>정답</span><input id="aIn" value="${esc(a)}"></label>
+    <div class="muted">저장하면 출제로 체크되고, 다음 주 출력물의 '지난주 출제문제 리뷰'에 들어가요.</div>
+    <div class="btns">${e ? '<button class="btn danger" id="del">출제 취소</button>' : ''}<button class="btn ghost" id="cancel">닫기</button><button class="btn primary" id="ok">저장</button></div>`, (el, close) => {
+    setTimeout(() => el.querySelector('#qIn').focus(), 50);
+    el.querySelector('#ok').onclick = () => {
+      setEntry(state.date, st.uid, c.uid, e ? e.p : (c.points ?? 1), quizEncode(el.querySelector('#qIn').value, el.querySelector('#aIn').value)); close();
+    };
+    el.querySelector('#cancel').onclick = close;
+    el.querySelector('#del')?.addEventListener('click', () => { setEntry(state.date, st.uid, c.uid, null); close(); });
+  });
+}
 function evDialog() {
   const v = view();
   const evCat = v.cats.find(c => c.type === T.EV);
@@ -830,7 +1184,7 @@ function settingsDialog() {
     el.querySelector('#cancel').onclick = close;
     el.querySelector('#forget')?.addEventListener('click', () => {
       if (!confirm('이 기기의 토큰과 저장된 기록 사본을 지울까요? (저장소의 기록은 그대로예요)')) return;
-      ['cfg', 'base', 'local', 'roster', 'dirty', 'syncMsg', 'group'].forEach(LS.del);
+      ['cfg', 'base', 'local', 'roster', 'dirty', 'syncMsg', 'group', 'adults', 'adultsBase'].forEach(LS.del);
       location.reload();
     });
     el.querySelector('#ok').onclick = () => {
@@ -846,15 +1200,18 @@ function settingsDialog() {
 
 // ── 눌렀을 때 ───────────────────────────────────────────
 document.addEventListener('click', e => {
-  const t = e.target.closest('button, [data-edit]');
+  const t = e.target.closest('button, [data-edit], [data-aedit], [data-attlist]');
   if (!t) return;
   const ds = t.dataset;
+  if (ds.attlist) { attendanceList(ds.attlist); return; }
+  if (ds.intro) { state.introPage = ds.intro; if (ds.intro === 'attend') state.attDate = sundayOf(todayStr()); render(); return; }
   if (ds.pick) { state.group = ds.pick; LS.set('group', ds.pick); state.tab = 'meeting'; render(); if (cfg().token) syncNow(true); return; }
   if (ds.tab) { state.tab = ds.tab; render(); $('#main').scrollTop = 0; return; }
   if (ds.check) {
     const [s, c] = ds.check.split('|'); const cat = view().catMap.get(c);
     setEntry(state.date, s, c, getEntry(state.date, s, c) ? null : (cat?.points ?? 1)); return;
   }
+  if (ds.quiz) { const [s, c] = ds.quiz.split('|'); quizDialog(studentMap().get(s), view().catMap.get(c)); return; }
   if (ds.num) { const [s, c] = ds.num.split('|'); numberDialog(studentMap().get(s), view().catMap.get(c)); return; }
   if (ds.text) { const [s, c] = ds.text.split('|'); textDialog(studentMap().get(s), view().catMap.get(c)); return; }
   if (ds.delev) {
@@ -866,9 +1223,14 @@ document.addEventListener('click', e => {
   if (ds.stu) { if (ds.stu === 'all') state.stuAll = !state.stuAll; if (ds.stu === 'inactive') state.stuInactive = !state.stuInactive; if (ds.stu === 'missing') state.missingOn = !state.missingOn; render(); return; }
   if (ds.miss) { const i = state.missing.indexOf(ds.miss); i >= 0 ? state.missing.splice(i, 1) : state.missing.push(ds.miss); render(); return; }
   if (ds.edit) { studentDialog(studentMap().get(ds.edit)); return; }
+  if (ds.aatt) { toggleAdultAttend(ds.aatt); return; }
+  if (ds.aedit) { adultDialog((state.adults?.adults || []).find(a => a.uid === ds.aedit)); return; }
+  if (ds.akind !== undefined) { state.adultKind = ds.akind; render(); return; }
   switch (ds.act) {
     case 'settings': settingsDialog(); break;
-    case 'home': state.group = null; LS.del('group'); render(); break;
+    case 'home': state.group = null; state.introPage = 'home'; LS.del('group'); render(); break;
+    case 'attPrev': state.attDate = addDays(state.attDate, -7); render(); break;
+    case 'attNext': state.attDate = addDays(state.attDate, 7); render(); break;
     case 'sync': syncNow(false); break;
     case 'prevWeek': state.date = addDays(state.date, -7); render(); break;
     case 'nextWeek': state.date = addDays(state.date, 7); render(); break;
@@ -889,6 +1251,9 @@ document.addEventListener('click', e => {
       render(); break;
     }
     case 'addStudent': studentDialog(null); break;
+    case 'addAdult': adultDialog(null); break;
+    case 'adultInactive': state.adultInactive = !state.adultInactive; render(); break;
+    case 'rankShare': rankShareDialog(); break;
   }
 });
 $('#introGear').onclick = settingsDialog;
