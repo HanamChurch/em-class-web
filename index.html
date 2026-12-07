@@ -200,7 +200,7 @@ table.grid th:first-child, table.grid td:first-child { text-align: left; positio
 
 <script>
 'use strict';
-const APP_VERSION = '1.2.1';
+const APP_VERSION = '1.2.2';
 const SHARED_PATH = 'shared/class-data.json';
 const ADULTS_PATH = 'shared/adults.json'; // 성인 명단 (안드로이드 AdultFile 과 같은 형식)
 const ROSTER_PATH = 'roster.json';
@@ -1044,7 +1044,11 @@ function renderStudents() {
   const searched = list;
   const sel = state.missingOn ? MISSING.filter(m => state.missing.includes(m[0])) : [];
   if (sel.length) list = list.filter(s => sel.some(m => m[2](s)));
-  $('#hdr').innerHTML = header('학생', `${className(state.group).ko} ${list.length}명`,
+  // 반에 들어왔으면 이 반과 미분류 인원을 따로 (합치면 반 인원처럼 보여서). 미분류 방에서는 전체
+  const nOf = g => list.filter(s => classOf(s) === g).length;
+  const countLine = state.group === 'UNASSIGNED' ? `전체 ${list.length}명`
+    : `${className(state.group).ko} ${nOf(state.group)}명 · 미분류 ${nOf('UNASSIGNED')}명`;
+  $('#hdr').innerHTML = header('학생', countLine,
     `<div class="search"><span>🔍</span><input id="stuSearch" placeholder="이름·학교·전화번호 검색" value="${esc(state.stuQuery)}"></div>`);
   let html = `<div class="scroll-x"><button class="chip ${state.stuInactive ? 'on' : ''}" data-stu="inactive">비활성 포함</button>
     <button class="chip ${state.missingOn ? 'on' : ''}" data-stu="missing">누락 정보</button></div>`;
