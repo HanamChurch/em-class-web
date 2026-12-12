@@ -145,6 +145,10 @@ table.grid th:first-child, table.grid td:first-child { text-align: left; positio
 .btn.danger { color: var(--error); }
 .btn:disabled { opacity: .45; }
 .toggle { display: flex; align-items: center; justify-content: space-between; padding: 8px 0; }
+.upbar { position: fixed; left: 50%; top: calc(10px + env(safe-area-inset-top, 0px)); transform: translateX(-50%); background: #1565C0; color: #fff; padding: 8px 8px 8px 14px; border-radius: 14px; font-size: 14px; z-index: 31; display: flex; gap: 8px; align-items: center; box-shadow: 0 4px 14px rgba(0,0,0,.25); width: max-content; max-width: 92%; white-space: nowrap; }
+.upbar button { border: 0; border-radius: 10px; padding: 6px 12px; font: inherit; font-weight: 700; cursor: pointer; }
+.upbar .go { background: #fff; color: #1565C0; }
+.upbar .x { background: transparent; color: #fff; padding: 6px 8px; }
 .toast { position: fixed; left: 50%; bottom: calc(90px + var(--safe-bottom)); transform: translateX(-50%); background: #263238; color: #fff; padding: 10px 16px; border-radius: 12px; font-size: 14px; z-index: 30; max-width: 90%; }
 .empty { text-align: center; color: var(--sub); padding: 40px 10px; }
 
@@ -200,7 +204,7 @@ table.grid th:first-child, table.grid td:first-child { text-align: left; positio
 
 <script>
 'use strict';
-const APP_VERSION = '1.3.0';
+const APP_VERSION = '1.4.0';
 const SHARED_PATH = 'shared/class-data.json';
 const ADULTS_PATH = 'shared/adults.json'; // 성인 명단 (안드로이드 AdultFile 과 같은 형식)
 const ROSTER_PATH = 'roster.json';
@@ -1269,6 +1273,37 @@ $('#introGear').onclick = settingsDialog;
 render();
 if (cfg().token) syncNow(true); else setTimeout(settingsDialog, 400);
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+
+// ── 새 버전 안내 ────────────────────────────────────────
+// 올라가 있는 sw.js 의 APP_CACHE_VERSION 을 보고, 지금 화면보다 새것이면 위에 띠를 띄운다
+function verNewer(a, b) {
+  const x = a.split('.').map(Number), y = b.split('.').map(Number);
+  for (let i = 0; i < Math.max(x.length, y.length); i++) { const d = (x[i] || 0) - (y[i] || 0); if (d) return d > 0; }
+  return false;
+}
+let upShownFor = '';
+async function checkWebUpdate() {
+  try {
+    const r = await fetch('sw.js?t=' + Date.now(), { cache: 'no-store' });
+    if (!r.ok) return;
+    const m = (await r.text()).match(/APP_CACHE_VERSION = '([^']+)'/);
+    if (!m || !verNewer(m[1], APP_VERSION) || upShownFor === m[1] || document.querySelector('.upbar')) return;
+    upShownFor = m[1];
+    const bar = document.createElement('div'); bar.className = 'upbar';
+    bar.innerHTML = `<span>새 버전 v${esc(m[1])}이 있어요</span><button class="go">새로고침</button><button class="x" aria-label="닫기">✕</button>`;
+    bar.querySelector('.x').onclick = () => bar.remove();
+    bar.querySelector('.go').onclick = async () => {
+      bar.querySelector('.go').textContent = '여는 중…';
+      try { if (state.dirty && cfg().token) await syncNow(true); } catch (e) {} // 고친 기록은 먼저 올림
+      try { const reg = await navigator.serviceWorker?.getRegistration(); await reg?.update(); } catch (e) {}
+      location.reload();
+    };
+    document.body.appendChild(bar);
+  } catch (e) { /* 오프라인 등: 다음에 다시 */ }
+}
+setTimeout(checkWebUpdate, 3000);
+setInterval(() => { if (document.visibilityState === 'visible') checkWebUpdate(); }, 30 * 60000);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkWebUpdate(); });
 </script>
 </body>
 </html>
