@@ -219,7 +219,7 @@ table.grid th:first-child, table.grid td:first-child { text-align: left; positio
 
 <script>
 'use strict';
-const APP_VERSION = '1.6.1';
+const APP_VERSION = '1.6.2';
 const SHARED_PATH = 'shared/class-data.json';
 const ADULTS_PATH = 'shared/adults.json'; // 성인 명단 (안드로이드 AdultFile 과 같은 형식)
 const ROSTER_PATH = 'roster.json';
@@ -731,7 +731,7 @@ function renderSync() {
 
 function renderIntro() {
   $('#app').classList.add('hidden'); $('#intro').classList.remove('hidden');
-  $('#ver').textContent = 'v' + APP_VERSION;
+  $('#ver').textContent = '웹 v' + APP_VERSION; // 안드로이드 앱(앱 v1.x)과 헷갈리지 않게
   const counts = {};
   for (const s of students()) if (s.active !== false) counts[classOf(s)] = (counts[classOf(s)] || 0) + 1;
   const hasToken = !!cfg().token;
