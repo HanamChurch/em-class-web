@@ -130,6 +130,7 @@ nav button.on svg { background: var(--primary-soft); border-radius: 12px; paddin
 .seg { display: flex; background: rgba(255,255,255,.14); border-radius: 12px; padding: 3px; margin-top: 10px; }
 .seg button { flex: 1; color: #fff; padding: 7px; border-radius: 10px; font-size: 14px; }
 .seg button.on { background: #fff; color: var(--navy); font-weight: 700; }
+#intro .hg-sec { color: #FFE9B0; font-weight: 900; font-size: 14px; margin: 6px 4px -2px; letter-spacing: .5px; }
 h3.sec { font-size: 15px; margin: 14px 4px 6px; color: var(--primary); }
 table.grid { width: 100%; border-collapse: collapse; font-size: 13px; background: #fff; }
 table.grid th, table.grid td { border-bottom: 1px solid var(--line); padding: 6px 4px; text-align: center; white-space: nowrap; }
@@ -219,10 +220,12 @@ table.grid th:first-child, table.grid td:first-child { text-align: left; positio
 
 <script>
 'use strict';
-const APP_VERSION = '1.6.2';
+const APP_VERSION = '1.7.0';
 const SHARED_PATH = 'shared/class-data.json';
 const ADULTS_PATH = 'shared/adults.json'; // 성인 명단 (안드로이드 AdultFile 과 같은 형식)
 const ROSTER_PATH = 'roster.json';
+const HG_PATH = 'shared/hg-adult.json'; // HG Adult 명단 (안드로이드 HgFile 과 같은 형식)
+const HG_MEDIA = 'shared/hg-media';    // HG Adult 사진 (기록 저장소)
 
 // ── 저장 (이 기기 localStorage) ─────────────────────────────
 const LS = {
@@ -426,6 +429,33 @@ function mergeAdults(base, local, remote) {
   const counts = [...merge3(m(x => x.d)(bc), m(x => x.d)(lc), m(x => x.d)(rc)).values()].filter(x => x.n > 0).sort((x, y) => cmp(x.d, y.d));
   return { ...l, kinds, adults, attend, counts };
 }
+// ── HG Adult (shared/hg-adult.json, 안드로이드 HgMerge 와 같은 규칙) ──
+const HG_KINDS = [{ id: 'HG_PASTOR', name: '교역자' }, { id: 'HG_STAFF', name: 'STAFF' }, { id: 'HG_BAND', name: '밴드' }, { id: 'HG_MEMBER', name: '일반성도' }];
+// 안드로이드 HgNationalities 와 같게
+const HG_NATIONS = ['대한민국', '미국', '캐나다', '영국', '호주', '뉴질랜드', '필리핀', '중국', '일본', '베트남', '인도네시아', '태국', '인도', '몽골', '러시아', '나이지리아', '가나', '남아프리카공화국', '브라질', '멕시코'];
+const HG_FLAGS = ['🇰🇷', '🇺🇸', '🇨🇦', '🇬🇧', '🇦🇺', '🇳🇿', '🇵🇭', '🇨🇳', '🇯🇵', '🇻🇳', '🇮🇩', '🇹🇭', '🇮🇳', '🇲🇳', '🇷🇺', '🇳🇬', '🇬🇭', '🇿🇦', '🇧🇷', '🇲🇽'];
+const flagOf = n => { const i = HG_NATIONS.indexOf(String(n || '').trim()); return i < 0 ? '🌐' : HG_FLAGS[i]; };
+const normHgPerson = p => ({ uid: p.uid, name: p.name || '', kind: p.kind || '', nationality: p.nationality || '', phone: p.phone || '', memo: p.memo || '', active: p.active !== false, photo: p.photo || '', photoHash: p.photoHash || '', from: p.from || '' });
+function normHg(f) {
+  return {
+    format: 1, updatedAt: f?.updatedAt || '', updatedBy: f?.updatedBy || '',
+    kinds: (f?.kinds ?? HG_KINDS).map(k => ({ id: k.id, name: k.name || '', withChild: !!k.withChild })),
+    people: (f?.people || []).map(normHgPerson),
+    attend: (f?.attend || []).map(normAttend),
+    counts: (f?.counts || []).map(normCount).filter(x => x.n > 0),
+  };
+}
+function mergeHg(base, local, remote) {
+  const b = base ? normHg(base) : { kinds: [], people: [], attend: [], counts: [] }, l = normHg(local), r = remote ? normHg(remote) : l;
+  const kinds = !remote ? l.kinds : (!base || same(l.kinds, b.kinds) ? r.kinds : l.kinds); // 카테고리는 안드로이드만 바꿈
+  const m = k => arr => new Map(arr.map(x => [k(x), x]));
+  const people = [...merge3(m(a => a.uid)(b.people), m(a => a.uid)(l.people), m(a => a.uid)(r.people)).values()].sort((x, y) => cmp(x.uid, y.uid));
+  const ak = x => x.d + '|' + x.a;
+  const attend = [...merge3(m(ak)(b.attend), m(ak)(l.attend), m(ak)(r.attend)).values()].sort((x, y) => cmp(x.d, y.d) || cmp(x.a, y.a));
+  const counts = [...merge3(m(x => x.d)(b.counts), m(x => x.d)(l.counts), m(x => x.d)(r.counts)).values()].filter(x => x.n > 0).sort((x, y) => cmp(x.d, y.d));
+  return { ...l, kinds, people, attend, counts };
+}
+const hgContent = f => f && JSON.stringify({ k: f.kinds, p: f.people, t: f.attend, c: f.counts });
 const adultContent = f => f && JSON.stringify({ k: f.kinds, a: f.adults, t: f.attend, c: f.counts || [] });
 
 // ── 상태 ────────────────────────────────────────────────
@@ -444,6 +474,8 @@ const state = {
   sync: { busy: false, msg: LS.get('syncMsg', ''), err: false },
   adults: LS.get('adults', null) ? normAdults(LS.get('adults', null)) : null, // 성인 명단 작업본
   adultKind: '', adultInactive: false,
+  hg: LS.get('hg', null) ? normHg(LS.get('hg', null)) : null, // HG Adult 작업본
+  hgKind: '', hgNation: '', hgInactive: false,
   dirty: LS.get('dirty', false),
 };
 
@@ -517,6 +549,7 @@ async function syncNow(quiet = false) {
       await syncShared();
       let adultErr = '';
       try { await syncAdults(); } catch (e) { adultErr = ` · 성인 명단 실패: ${e.message}`; }
+      try { await syncHg(); } catch (e) { adultErr += ` · HG Adult 실패: ${e.message}`; }
       setSync(false, `저장됨 · ${hm()}${adultErr}`, !!adultErr);
     } catch (e) {
       setSync(false, `맞추기 실패 · ${e.message}`, true);
@@ -582,6 +615,37 @@ async function syncAdults() {
     if (seq !== adultSeq) { state.adults = mergeAdults(local, state.adults, merged); clearTimeout(syncTimer); syncTimer = setTimeout(() => syncNow(true), 1500); }
     else state.adults = merged;
     LS.set('adults', state.adults);
+    return;
+  }
+  throw new Error('다른 기기와 동시에 저장하느라 맞추지 못했어요.');
+}
+let hgSeq = 0;
+function markHgDirty() {
+  hgSeq++;
+  LS.set('hg', state.hg);
+  state.dirty = true; LS.set('dirty', true);
+  renderSync();
+  clearTimeout(syncTimer); syncTimer = setTimeout(() => syncNow(true), 2500);
+}
+async function syncHg() {
+  const c = dataCfg();
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const got = await ghGetText(c, HG_PATH);
+    const remote = got ? normHg(JSON.parse(got.text)) : null;
+    if (!remote && !state.hg) return; // 아직 아무도 HG Adult 를 쓰지 않음: 빈 파일을 만들지 않는다
+    const base = LS.get('hgBase', null);
+    const seq = hgSeq;
+    const local = state.hg ? structuredClone(state.hg) : remote;
+    const merged = mergeHg(base, local, remote);
+    merged.updatedAt = nowStamp(); merged.updatedBy = 'web' + (cfg().who ? ':' + cfg().who : '');
+    if (hgContent(merged) !== hgContent(remote)) {
+      try { await ghPutText(c, HG_PATH, JSON.stringify(merged, null, 1), `HG Adult 맞춤 (웹${cfg().who ? ' · ' + cfg().who : ''})`, got?.sha); }
+      catch (e) { if (e.status === 409 || e.status === 422) continue; throw e; }
+    }
+    LS.set('hgBase', merged);
+    if (seq !== hgSeq) { state.hg = mergeHg(local, state.hg, merged); clearTimeout(syncTimer); syncTimer = setTimeout(() => syncNow(true), 1500); }
+    else state.hg = merged;
+    LS.set('hg', state.hg);
     return;
   }
   throw new Error('다른 기기와 동시에 저장하느라 맞추지 못했어요.');
@@ -663,7 +727,7 @@ function pumpPhotos() {
     (async () => {
       try {
         let blob = await idbGet(st.mediaHash);
-        if (!blob) { blob = await ghGetBlob(rosterCfg(), st.media); if (blob) await idbPut(st.mediaHash, blob); }
+        if (!blob) { blob = await ghGetBlob(st.dataRepo ? dataCfg() : rosterCfg(), st.media); if (blob) await idbPut(st.mediaHash, blob); }
         if (blob) {
           photoUrls.set(st.mediaHash, URL.createObjectURL(blob));
           document.querySelectorAll(`[data-photo="${st.mediaHash}"]`).forEach(el => { el.innerHTML = `<img src="${photoUrls.get(st.mediaHash)}" alt="">`; });
@@ -677,6 +741,13 @@ function avatar(st) {
   const url = st.mediaHash && photoUrls.get(st.mediaHash);
   if (st.mediaHash && st.mediaType !== 'video') loadPhoto(st);
   return `<div class="avatar" data-photo="${esc(st.mediaHash || '')}">${url ? `<img src="${url}" alt="">` : esc(displayName(st).slice(0, 1))}</div>`;
+}
+
+/** HG Adult 사진 (기록 저장소 shared/hg-media) 또는 이름 첫 글자 */
+function hgAvatar(p) {
+  const url = p.photoHash && photoUrls.get(p.photoHash);
+  if (p.photoHash && p.photo) loadPhoto({ media: p.photo, mediaHash: p.photoHash, mediaType: 'image', dataRepo: true });
+  return `<div class="avatar" data-photo="${esc(p.photoHash || '')}">${url ? `<img src="${url}" alt="">` : esc((p.name || '?').slice(0, 1))}</div>`;
 }
 
 // ── 아이콘 ──────────────────────────────────────────────
@@ -700,6 +771,7 @@ function render() {
   $('#intro').classList.add('hidden'); $('#app').classList.remove('hidden');
   renderNav(); renderSync();
   if (state.group === 'ADULTS') { renderAdults(); return; }
+  if (state.group === 'HG') { renderHg(); return; }
   if (state.group === 'ALL') { renderStudents(); return; }
   if (!state.shared) {
     $('#hdr').innerHTML = header('EM CLASS', '');
@@ -709,7 +781,7 @@ function render() {
   ({ meeting: renderMeeting, review: renderReview, ranking: renderRanking, students: renderStudents })[state.tab]();
 }
 function header(title, sub, extra = '') {
-  const n = state.group === 'ADULTS' ? { ko: '성인', en: 'Adults' } : state.group === 'ALL' ? { ko: '전체', en: 'All' } : className(state.group);
+  const n = state.group === 'ADULTS' ? { ko: '성인', en: 'Adults' } : state.group === 'HG' ? { ko: 'HG', en: 'Adult' } : state.group === 'ALL' ? { ko: '전체', en: 'All' } : className(state.group);
   return `<div class="row"><h1>${esc(title)}</h1><span class="badge">${esc(n.ko)} · ${esc(n.en)}</span>
     <button class="icon-btn" data-act="settings" aria-label="설정">${svg('menu')}</button></div>
     ${sub ? `<div class="sub">${esc(sub)}</div>` : ''}${extra}`;
@@ -717,6 +789,7 @@ function header(title, sub, extra = '') {
 function renderNav() {
   const tabs = [['meeting', '반모임'], ['review', '리뷰'], ['ranking', '랭킹'], ['students', '학생']];
   if (state.group === 'ALL') { $('#nav').innerHTML = `<button data-act="home">${svg('home')}<span>처음</span></button><button class="on">${svg('students')}<span>전체 학생</span></button>`; return; }
+  if (state.group === 'HG') { $('#nav').innerHTML = `<button data-act="home">${svg('home')}<span>처음</span></button><button class="on">${svg('students')}<span>HG Adult</span></button>`; return; }
   if (state.group === 'ADULTS') { $('#nav').innerHTML = `<button data-act="home">${svg('home')}<span>처음</span></button><button class="on">${svg('students')}<span>성인</span></button>`; return; }
   $('#nav').innerHTML = `<button data-act="home">${svg('home')}<span>처음</span></button>`
     + tabs.map(([k, l]) => `<button class="${state.tab === k ? 'on' : ''}" data-tab="${k}">${svg(k)}<span>${l}</span></button>`).join('');
@@ -776,7 +849,11 @@ function searchHtml() {
   const kindName = new Map(f.kinds.map(k => [k.id, k.name]));
   const ads = f.adults.filter(a => state.searchInactive || a.active).filter(a => matchesQuery(q, a.name, a.child, a.phone))
     .sort((a, b) => (!a.active) - (!b.active) || cmp(a.name, b.name));
-  if (!stus.length && !ads.length) return html + `<div class="empty">'${esc(q.trim())}'에 맞는 사람이 없어요.</div></div>`;
+  const hgf = state.hg || normHg(null);
+  const hgKindName = new Map(hgf.kinds.map(k => [k.id, k.name]));
+  const hgs = hgf.people.filter(p => state.searchInactive || p.active).filter(p => matchesQuery(q, p.name, p.phone, p.nationality, p.memo))
+    .sort((a, b) => (!a.active) - (!b.active) || cmp(a.name, b.name));
+  if (!stus.length && !ads.length && !hgs.length) return html + `<div class="empty">'${esc(q.trim())}'에 맞는 사람이 없어요.</div></div>`;
   if (stus.length) html += `<h3 class="sec">학생 · ${stus.length}명</h3>`;
   for (const s of stus) {
     const by = birthYear(s.birthDate);
@@ -792,6 +869,13 @@ function searchHtml() {
     html += `<div class="card row" data-aedit="${esc(a.uid)}" style="opacity:${a.active ? 1 : .5}"><div class="grow">
       <div class="name">${esc(a.name)}<small>${esc(kindName.get(a.kind) || '(카테고리 없음)')}</small></div>${sub ? `<div class="muted">${esc(sub)}</div>` : ''}</div>
       ${a.phone ? `<a href="tel:${esc(a.phone)}" class="btn ghost" onclick="event.stopPropagation()">📞</a>` : ''}</div>`;
+  }
+  if (hgs.length) html += `<h3 class="sec">HG Adult · ${hgs.length}명</h3>`;
+  for (const p of hgs) {
+    const sub = [p.nationality && `${flagOf(p.nationality)} ${p.nationality}`, p.phone, !p.active && '비활성'].filter(Boolean).join(' · ');
+    html += `<div class="card row" data-hedit="${esc(p.uid)}" style="opacity:${p.active ? 1 : .5}">${hgAvatar(p)}<div class="grow">
+      <div class="name">${esc(p.name)}<small>${esc(hgKindName.get(p.kind) || '(카테고리 없음)')}</small></div>${sub ? `<div class="muted">${esc(sub)}</div>` : ''}</div>
+      ${p.phone ? `<a href="tel:${esc(p.phone)}" class="btn ghost" onclick="event.stopPropagation()">📞</a>` : ''}</div>`;
   }
   return html + '</div>';
 }
@@ -813,38 +897,51 @@ function attendanceCount(d) {
     .map(u => ab.get(u)).sort((a, b) => ki(a) - ki(b) || cmp(a.name, b.name))
     .map(a => a.name + (kinds.has(a.kind) ? ` · ${kinds.get(a.kind)}` : ''));
   const extra = (f.counts || []).filter(x => x.d === d).reduce((t, x) => t + x.n, 0); // 명단에 없는 어른
-  return { kids, adults, extra, total: kids.length + adults.length + extra };
+  // HG Adult: 성인 명단에서 가져온 분(from)이 양쪽에 참석했으면 '전체'에서 한 번만
+  const h = state.hg || normHg(null);
+  const hk = new Map(h.kinds.map(k => [k.id, k.name])), horder = h.kinds.map(k => k.id);
+  const hb = new Map(h.people.map(p => [p.uid, p]));
+  const hi = p => { const i = horder.indexOf(p.kind); return i < 0 ? 999 : i; };
+  const hgPeople = [...new Set(h.attend.filter(x => x.d === d && hb.has(x.a)).map(x => x.a))].map(u => hb.get(u)).sort((a, b) => hi(a) - hi(b) || cmp(a.name, b.name));
+  const hg = hgPeople.map(p => p.name + (hk.has(p.kind) ? ` · ${hk.get(p.kind)}` : ''));
+  const hgExtra = h.counts.filter(x => x.d === d).reduce((t, x) => t + x.n, 0);
+  const came = new Set(f.attend.filter(x => x.d === d && ab.has(x.a)).map(x => x.a));
+  const overlap = hgPeople.filter(p => p.from && came.has(p.from)).length;
+  const hgKids = kids.length + adults.length + extra, hgAdult = hg.length + hgExtra;
+  return { kids, adults, extra, hg, hgExtra, overlap, hgKids, hgAdult, total: hgKids + hgAdult - overlap };
 }
 
 function attendanceHtml() {
   const d = state.attDate;
   const ready = !!state.shared;
   const n = attendanceCount(d);
-  const v = k => ready ? (k === 'total' ? n.total : n[k].length + (k === 'adults' ? n.extra : 0)) + '명' : '–';
+  const v = k => ready ? ({ total: n.total, hgKids: n.hgKids, hgAdult: n.hgAdult, kids: n.kids.length, adults: n.adults.length + n.extra })[k] + '명' : '–';
   return `<div class="intro-back"><button data-intro="home">‹ 처음</button><h2>참석현황</h2></div>
     <div class="att-date"><button data-act="attPrev" aria-label="지난주">‹</button>
       <div class="lbl">${esc(d.slice(0, 4))}년 ${fmtMD(d)}<small>눌러서 날짜 바꾸기</small><input type="date" id="attDate" value="${d}"></div>
       <button data-act="attNext" aria-label="다음 주">›</button></div>
-    <div class="att-card big" style="--c:#FFE9B0" data-attlist="total"><b>전체</b><span>Total</span><em>${v('total')}</em></div>
+    <div class="att-card big" style="--c:#FFE9B0" data-attlist="total"><b>전체</b><span>Total · 겹치는 분은 한 번만</span><em>${v('total')}</em></div>
+    <div class="att-row"><div class="att-card" style="--c:#8AB6FF" data-attlist="hgKids"><b>HG Kids</b><span>아이들 + 성인</span><em>${v('hgKids')}</em></div>
+      <div class="att-card" style="--c:#C9A7FF" data-attlist="hgAdult"><b>HG Adult</b><span>어른 예배</span><em>${v('hgAdult')}</em></div></div>
     <div class="att-row"><div class="att-card" style="--c:#8AB6FF" data-attlist="kids"><b>아이들</b><span>반모임 출석</span><em>${v('kids')}</em></div>
       <div class="att-card" style="--c:#FFB38A" data-attlist="adults"><b>성인</b><span>성인 참석</span><em>${v('adults')}</em></div></div>
-    <div class="att-note">${ready ? "숫자를 누르면 명단을 볼 수 있어요. 아이들은 반모임의 '출석', 성인은 성인 명단의 '참석'으로 셉니다." : '기록을 불러오면 인원이 보여요.'}</div>`;
+    <div class="att-note">${ready ? "숫자를 누르면 명단을 볼 수 있어요. 아이들은 반모임의 '출석', 성인은 성인 명단의 '참석', HG Adult 는 HG Adult 명단의 '참석'으로 셉니다." + (n.overlap ? ` 양쪽에 참석한 ${n.overlap}명은 '전체'에서 한 번만 셉니다.` : '') : '기록을 불러오면 인원이 보여요.'}</div>`;
 }
 
 /** 참석현황에서 숫자를 누르면 그날 명단 */
 function attendanceList(kind) {
   if (!state.shared) return;
   const n = attendanceCount(state.attDate);
-  const title = { total: '전체', kids: '아이들', adults: '성인' }[kind];
-  const names = kind === 'total' ? [...n.kids, ...n.adults] : n[kind];
-  const extra = kind === 'kids' ? 0 : n.extra;
+  const title = { total: '전체', hgKids: 'HG Kids', hgAdult: 'HG Adult', kids: '아이들', adults: '성인' }[kind];
+  const names = { total: [...n.kids, ...n.adults, ...n.hg], hgKids: [...n.kids, ...n.adults], hgAdult: n.hg, kids: n.kids, adults: n.adults }[kind];
+  const extra = { total: n.extra + n.hgExtra, hgKids: n.extra, hgAdult: n.hgExtra, kids: 0, adults: n.extra }[kind];
   dialog(`<h3>${esc(title)} · ${names.length + extra}명</h3><div class="muted">${esc(state.attDate.slice(0, 4))}년 ${fmtMD(state.attDate)}</div>
-    <div style="margin:10px 0;max-height:55vh;overflow:auto;line-height:1.9">${names.length || extra ? names.map((x, i) => `${i + 1}. ${esc(x)}`).join('<br>') + (extra ? `${names.length ? '<br>' : ''}<b>+ 명단에 없는 어른 ${extra}명</b>` : '') : '<span class="muted">참석한 사람이 없어요.</span>'}</div>
+    <div style="margin:10px 0;max-height:55vh;overflow:auto;line-height:1.9">${names.length || extra ? names.map((x, i) => `${i + 1}. ${esc(x)}`).join('<br>') + (extra ? `${names.length ? '<br>' : ''}<b>+ 명단에 없는 ${kind === 'hgAdult' ? '인원' : '어른'} ${extra}명</b>` : '') : '<span class="muted">참석한 사람이 없어요.</span>'}</div>
     <div class="row"><span class="grow"></span><button class="btn" data-close>닫기</button></div>`, (el, close) => { el.querySelector('[data-close]').onclick = close; });
 }
 
 function classesHtml(counts) {
-  let html = '<div class="intro-back"><button data-intro="home">‹ 처음</button><h2>반을 선택하세요</h2></div>';
+  let html = '<div class="intro-back"><button data-intro="home">‹ 처음</button><h2>반을 선택하세요</h2></div><div class="hg-sec">HG Kids</div>';
   for (const c of CLASSES) {
     const n = counts[c.id] || 0;
     if (c.id === 'UNASSIGNED' && !n) continue;
@@ -855,6 +952,9 @@ function classesHtml(counts) {
   const adultN = (state.adults?.adults || []).filter(a => a.active).length;
   html += `<button class="class-btn" style="--c:#FFB38A" data-pick="ADULTS"><span class="dot"></span>
     <span><div class="nm">성인</div><div class="en">Adults · 교역자 · 교사 · 학부모 · 기타</div></span><span class="n">${state.adults ? adultN + '명' : ''}</span></button>`;
+  const hgN = (state.hg?.people || []).filter(p => p.active).length;
+  html += `<div class="hg-sec">HG Adult</div><button class="class-btn" style="--c:#C9A7FF" data-pick="HG"><span class="dot"></span>
+    <span><div class="nm">HG Adult</div><div class="en">교역자 · STAFF · 밴드 · 일반성도 · 국적</div></span><span class="n">${state.hg ? hgN + '명' : ''}</span></button>`;
   return html;
 }
 
@@ -1069,6 +1169,144 @@ function toggleAdultAttend(uid) {
   const has = cur.attend.some(x => x.d === d && x.a === uid);
   state.adults = { ...cur, attend: has ? cur.attend.filter(x => !(x.d === d && x.a === uid)) : [...cur.attend, { d, a: uid }] };
   markAdultsDirty(); render();
+}
+
+// ── HG Adult 화면 ──
+function hgNationOf(p) { return p.nationality.trim() || '미입력'; }
+function renderHg() {
+  const f = state.hg || normHg(null);
+  const d = state.date;
+  const kindName = new Map(f.kinds.map(k => [k.id, k.name]));
+  const order = id => { const i = f.kinds.findIndex(k => k.id === id); return i < 0 ? 99 : i; };
+  const came = new Set(f.attend.filter(x => x.d === d).map(x => x.a));
+  const extra = f.counts.find(x => x.d === d)?.n || 0;
+  const active = f.people.filter(p => p.active);
+  const nations = [...active.reduce((m, p) => m.set(hgNationOf(p), (m.get(hgNationOf(p)) || 0) + 1), new Map())].sort((a, b) => b[1] - a[1]);
+  const list = f.people.filter(p => state.hgInactive || p.active).filter(p => !state.hgKind || p.kind === state.hgKind)
+    .filter(p => !state.hgNation || hgNationOf(p) === state.hgNation)
+    .sort((a, b) => order(a.kind) - order(b.kind) || cmp(a.name, b.name));
+  $('#hdr').innerHTML = header('HG Adult', f.kinds.map(k => k.name).join(' · '),
+    `<div class="datebar"><button data-act="prevWeek">‹</button><div class="lbl">${fmtMD(d)}<input type="date" id="dateInput" value="${d}"></div><button data-act="nextWeek">›</button></div>
+     <div class="stats"><div class="stat"><b>${f.people.filter(p => came.has(p.uid)).length + extra}</b><span>참석</span></div><div class="stat"><b>${active.length}</b><span>전체</span></div></div>`);
+  let html = `<div class="card row extra-row"><div class="grow"><div class="name">명단에 없는 인원</div><div class="muted">이름 없이 인원만 · 참석 인원에 더해져요</div></div>
+    <button class="btn ghost" data-act="hgMinus" ${extra ? '' : 'disabled'} aria-label="한 명 빼기">−</button>
+    <button class="btn ghost extra-n" data-act="hgEdit">${extra}명</button>
+    <button class="btn ghost" data-act="hgPlus" aria-label="한 명 더하기">+</button></div>`;
+  if (nations.length) html += `<div class="muted" style="margin:4px 4px 0">국적</div><div class="scroll-x">${nations.map(([n, c]) =>
+    `<button class="chip ${state.hgNation === n ? 'on' : ''}" data-hnation="${esc(n)}">${n === '미입력' ? '❔' : flagOf(n)} ${esc(n)} ${c}</button>`).join('')}</div>`;
+  html += `<div class="scroll-x"><button class="chip ${!state.hgKind ? 'on' : ''}" data-hkind="">전체</button>${f.kinds.map(k =>
+    `<button class="chip ${state.hgKind === k.id ? 'on' : ''}" data-hkind="${esc(k.id)}">${esc(k.name)}</button>`).join('')}
+    <button class="chip ${state.hgInactive ? 'on' : ''}" data-act="hgInactive">비활성 포함</button></div>
+    <button class="btn ghost" data-act="hgImport" style="width:100%;margin:4px 0 8px">성인 명단에서 가져오기</button>`;
+  for (const p of list) {
+    const on = came.has(p.uid);
+    const sub = [p.nationality && `${flagOf(p.nationality)} ${p.nationality}`, p.phone, !p.active && '비활성'].filter(Boolean).join(' · ');
+    html += `<div class="card row" data-hedit="${esc(p.uid)}" style="opacity:${p.active ? 1 : .5}">${hgAvatar(p)}<div class="grow">
+      <div class="name">${esc(p.name)}<small>${esc(kindName.get(p.kind) || '(카테고리 없음)')}</small></div>${sub ? `<div class="muted">${esc(sub)}</div>` : ''}</div>
+      ${p.phone ? `<a href="tel:${esc(p.phone)}" class="btn ghost" onclick="event.stopPropagation()">📞</a>` : ''}
+      <button class="chip ${on ? 'on' : ''}" data-hatt="${esc(p.uid)}">${on ? '✓ 참석' : '참석?'}</button></div>`;
+  }
+  if (!list.length) html += `<div class="empty">${!cfg().token ? '오른쪽 위 ☰ 에서 토큰을 넣어 주세요.' : f.people.length ? '해당하는 사람이 없어요.' : "아래 '+ 추가'나 '성인 명단에서 가져오기'로 명단을 만드세요."}</div>`;
+  html += `<button class="fab" data-act="addHg">+ 추가</button>`;
+  $('#main').innerHTML = html; $('#main').classList.add('has-fab');
+  $('#dateInput').onchange = e => { if (e.target.value) { state.date = e.target.value; render(); } };
+}
+function hgUpdate(fn) { state.hg = fn(state.hg || normHg(null)); markHgDirty(); render(); }
+function hgDialog(p) {
+  const f = state.hg || normHg(null);
+  const isNew = !p;
+  p = p || normHgPerson({ uid: newUid('h-'), kind: f.kinds[f.kinds.length - 1]?.id || '', nationality: '대한민국' });
+  dialog(`<h2>${isNew ? 'HG Adult 추가' : 'HG Adult 정보'}</h2>
+    <div class="row photo-row"><div class="big-av" id="h_photo">${hgAvatar(p)}</div>
+      <label class="btn ghost">📷 사진 찍기<input type="file" accept="image/*" capture="environment" id="h_cam" hidden></label>
+      <label class="btn ghost">앨범에서 고르기<input type="file" accept="image/*" id="h_pick" hidden></label>
+      ${p.photoHash ? '<button class="btn ghost" id="h_rm" style="color:var(--danger,#c62828)">사진 삭제</button>' : ''}</div>
+    <label class="field"><span>이름 *</span><input id="h_name" value="${esc(p.name)}"></label>
+    <label class="field"><span>카테고리</span><select id="h_kind">${f.kinds.map(k => `<option value="${esc(k.id)}" ${p.kind === k.id ? 'selected' : ''}>${esc(k.name)}</option>`).join('')}</select></label>
+    <label class="field"><span>국적 (목록에서 고르거나 직접 입력)</span><input id="h_nationality" list="h_nations" value="${esc(p.nationality)}"><datalist id="h_nations">${HG_NATIONS.map(n => `<option value="${esc(n)}">`).join('')}</datalist></label>
+    <label class="field"><span>연락처</span><input id="h_phone" type="tel" value="${esc(p.phone)}"></label>
+    <label class="field"><span>메모</span><input id="h_memo" value="${esc(p.memo)}"></label>
+    ${isNew ? '' : `<label class="toggle"><span><b>활동 중</b></span><input type="checkbox" id="h_active" ${p.active ? 'checked' : ''} style="width:22px;height:22px"></label>`}
+    ${p.from ? `<div class="muted">성인 명단에서 가져온 분이에요. 참석은 HG Kids 성인과 따로 체크하고, 참석현황 '전체'에는 한 번만 세요.</div>` : ''}
+    <div class="btns">${isNew ? '' : '<button class="btn danger" id="del">삭제</button>'}<button class="btn ghost" id="cancel">취소</button><button class="btn primary" id="ok">저장</button></div>`, (el, close) => {
+    el.querySelector('#cancel').onclick = close;
+    let photo = null, removePhoto = false;
+    const onPhoto = async e => {
+      const file = e.target.files?.[0]; if (!file) return;
+      try {
+        photo = await shrinkPhoto(file); removePhoto = false;
+        el.querySelector('#h_photo').innerHTML = `<div class="avatar"><img src="${URL.createObjectURL(new Blob([photo], { type: 'image/jpeg' }))}" alt=""></div>`;
+      } catch (err) { toast('사진을 읽지 못했어요.'); }
+      e.target.value = '';
+    };
+    el.querySelector('#h_cam').onchange = onPhoto;
+    el.querySelector('#h_pick').onchange = onPhoto;
+    el.querySelector('#h_rm')?.addEventListener('click', () => { photo = null; removePhoto = true; el.querySelector('#h_photo').innerHTML = `<div class="avatar">${esc((p.name || '?').slice(0, 1))}</div>`; });
+    el.querySelector('#del')?.addEventListener('click', () => {
+      if (!confirm(`${p.name} 님과 참석 기록을 모두 지울까요? 기록을 남기려면 '활동 중'을 끄세요.`)) return;
+      hgUpdate(cur => ({ ...cur, people: cur.people.filter(x => x.uid !== p.uid), attend: cur.attend.filter(x => x.a !== p.uid) })); close();
+    });
+    el.querySelector('#ok').onclick = async ev => {
+      const v = k => el.querySelector('#h_' + k).value.trim();
+      const rec = normHgPerson({ ...p, name: v('name'), kind: v('kind'), nationality: v('nationality'), phone: v('phone'), memo: v('memo'), active: isNew ? true : el.querySelector('#h_active').checked });
+      if (!rec.name) { toast('이름을 넣어 주세요.'); return; }
+      if (removePhoto) { rec.photo = ''; rec.photoHash = ''; }
+      if (photo) {
+        if (!cfg().token) { toast('사진을 올리려면 먼저 토큰을 넣어 주세요.'); return; }
+        ev.target.disabled = true; ev.target.textContent = '사진 올리는 중…';
+        try {
+          const path = `${HG_MEDIA}/${rec.uid}.jpg`;
+          await ghPutBytes(dataCfg(), path, photo, `HG Adult 사진: ${rec.name} (EM CLASS 웹)`);
+          rec.photo = path; rec.photoHash = await sha256Hex(photo);
+          await idbPut(rec.photoHash, new Blob([photo], { type: 'image/jpeg' })).catch(() => {});
+          photoUrls.set(rec.photoHash, URL.createObjectURL(new Blob([photo], { type: 'image/jpeg' })));
+        } catch (e) { toast(e.message); ev.target.disabled = false; ev.target.textContent = '저장'; return; }
+      }
+      hgUpdate(cur => { const list = [...cur.people]; const i = list.findIndex(x => x.uid === rec.uid); if (i >= 0) list[i] = rec; else list.push(rec); return { ...cur, people: list }; });
+      close(); toast('저장했어요.');
+    };
+  });
+}
+/** 성인 명단에서 골라 HG Adult 로 복사 (성인 명단은 그대로, 이미 가져온 분은 빠짐) */
+function hgImportDialog() {
+  const f = state.hg || normHg(null);
+  const a = state.adults || normAdults(null);
+  const have = new Set(f.people.map(p => p.from).filter(Boolean));
+  const akind = new Map(a.kinds.map(k => [k.id, k.name]));
+  const cand = a.adults.filter(x => x.active && !have.has(x.uid)).sort((x, y) => cmp(x.name, y.name));
+  if (!cand.length) { toast('가져올 분이 없어요. (이미 모두 가져왔거나 성인 명단이 비어 있어요)'); return; }
+  dialog(`<h2>성인 명단에서 가져오기</h2>
+    <div class="row"><span class="grow muted" id="hi_n">0명 골랐어요</span><button class="btn ghost" id="hi_all">모두 고르기</button></div>
+    <div style="max-height:40vh;overflow:auto;margin:6px 0">${cand.map(x => `<label class="toggle" style="justify-content:flex-start;gap:10px"><input type="checkbox" value="${esc(x.uid)}" style="width:20px;height:20px"><span><b>${esc(x.name)}</b> <small class="muted">${esc(akind.get(x.kind) || '')}</small></span></label>`).join('')}</div>
+    <label class="field"><span>HG Adult 카테고리</span><select id="hi_kind"><option value="">자동 (교역자는 교역자, 나머지는 일반성도)</option>${f.kinds.map(k => `<option value="${esc(k.id)}">${esc(k.name)}</option>`).join('')}</select></label>
+    <label class="field"><span>국적 (모두 같게, 나중에 바꿀 수 있어요)</span><input id="hi_nat" list="hi_nations" value="대한민국"><datalist id="hi_nations">${HG_NATIONS.map(n => `<option value="${esc(n)}">`).join('')}</datalist></label>
+    <div class="btns"><button class="btn ghost" id="cancel">취소</button><button class="btn primary" id="ok">가져오기</button></div>`, (el, close) => {
+    const boxes = [...el.querySelectorAll('input[type=checkbox]')];
+    const upd = () => { const n = boxes.filter(b => b.checked).length; el.querySelector('#hi_n').textContent = `${n}명 골랐어요`; el.querySelector('#hi_all').textContent = n === boxes.length ? '모두 해제' : '모두 고르기'; };
+    boxes.forEach(b => b.onchange = upd);
+    el.querySelector('#hi_all').onclick = () => { const all = boxes.every(b => b.checked); boxes.forEach(b => b.checked = !all); upd(); };
+    el.querySelector('#cancel').onclick = close;
+    el.querySelector('#ok').onclick = () => {
+      const pick = new Set(boxes.filter(b => b.checked).map(b => b.value));
+      if (!pick.size) { toast('가져올 분을 골라 주세요.'); return; }
+      const kind = el.querySelector('#hi_kind').value, nat = el.querySelector('#hi_nat').value.trim();
+      const pastor = f.kinds.find(k => k.name === '교역자')?.id || f.kinds[0]?.id || '';
+      const member = f.kinds.find(k => k.name === '일반성도')?.id || f.kinds[f.kinds.length - 1]?.id || '';
+      const add = cand.filter(x => pick.has(x.uid)).map(x => normHgPerson({ uid: newUid('h-'), name: x.name, phone: x.phone, nationality: nat, from: x.uid,
+        kind: kind || (x.kind === 'PASTOR' || akind.get(x.kind) === '교역자' ? pastor : member) }));
+      hgUpdate(cur => ({ ...cur, people: [...cur.people, ...add] }));
+      close(); toast(`${add.length}명을 가져왔어요.`);
+    };
+  });
+}
+function hgCountNow() { return (state.hg?.counts || []).find(x => x.d === state.date)?.n || 0; }
+function setHgCount(n) {
+  const d = state.date;
+  hgUpdate(cur => { const rest = cur.counts.filter(x => x.d !== d); return { ...cur, counts: n > 0 ? [...rest, { d, n }].sort((x, y) => cmp(x.d, y.d)) : rest }; });
+}
+function toggleHgAttend(uid) {
+  const d = state.date;
+  hgUpdate(cur => { const has = cur.attend.some(x => x.d === d && x.a === uid); return { ...cur, attend: has ? cur.attend.filter(x => !(x.d === d && x.a === uid)) : [...cur.attend, { d, a: uid }] }; });
 }
 
 // 랭킹 공유: 이미지(카톡 등) 또는 인쇄 / PDF
@@ -1346,7 +1584,7 @@ function settingsDialog() {
 
 // ── 눌렀을 때 ───────────────────────────────────────────
 document.addEventListener('click', e => {
-  const t = e.target.closest('button, [data-edit], [data-aedit], [data-attlist]');
+  const t = e.target.closest('button, [data-edit], [data-aedit], [data-hedit], [data-attlist]');
   if (!t) return;
   const ds = t.dataset;
   if (ds.attlist) { attendanceList(ds.attlist); return; }
@@ -1372,6 +1610,10 @@ document.addEventListener('click', e => {
   if (ds.aatt) { toggleAdultAttend(ds.aatt); return; }
   if (ds.aedit) { adultDialog((state.adults?.adults || []).find(a => a.uid === ds.aedit)); return; }
   if (ds.akind !== undefined) { state.adultKind = ds.akind; render(); return; }
+  if (ds.hatt) { toggleHgAttend(ds.hatt); return; }
+  if (ds.hedit) { hgDialog((state.hg?.people || []).find(p => p.uid === ds.hedit)); return; }
+  if (ds.hkind !== undefined) { state.hgKind = ds.hkind; render(); return; }
+  if (ds.hnation !== undefined) { state.hgNation = state.hgNation === ds.hnation ? '' : ds.hnation; render(); return; }
   switch (ds.act) {
     case 'settings': settingsDialog(); break;
     case 'home': state.group = null; state.introPage = 'home'; LS.del('group'); render(); break;
@@ -1404,6 +1646,16 @@ document.addEventListener('click', e => {
     case 'extraEdit': {
       const v = prompt(`명단에 없는 어른 · ${fmtMD(state.date)}\n인원을 숫자로 넣어 주세요.`, String(adultCountNow() || ''));
       if (v != null) setAdultCount(Math.max(0, parseInt(v.replace(/\D/g, ''), 10) || 0));
+      break;
+    }
+    case 'addHg': hgDialog(null); break;
+    case 'hgImport': hgImportDialog(); break;
+    case 'hgInactive': state.hgInactive = !state.hgInactive; render(); break;
+    case 'hgPlus': setHgCount(hgCountNow() + 1); break;
+    case 'hgMinus': setHgCount(Math.max(0, hgCountNow() - 1)); break;
+    case 'hgEdit': {
+      const v = prompt(`명단에 없는 인원 · ${fmtMD(state.date)}\n인원을 숫자로 넣어 주세요.`, String(hgCountNow() || ''));
+      if (v != null) setHgCount(Math.max(0, parseInt(v.replace(/\D/g, ''), 10) || 0));
       break;
     }
     case 'searchInactive': state.searchInactive = !state.searchInactive; render(); break;
