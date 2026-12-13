@@ -112,6 +112,8 @@ nav button.on svg { background: var(--primary-soft); border-radius: 12px; paddin
 .photo-row { align-items: center; gap: 8px; flex-wrap: wrap; margin: 4px 0 8px; }
 .photo-row label.btn { cursor: pointer; }
 .extra-row { align-items: center; gap: 4px; }
+.extra-card .extra-row { padding: 2px 0; border-top: 1px solid #EEF0F5; }
+.extra-card .extra-row:first-of-type { margin-top: 6px; }
 .extra-row .btn { min-width: 40px; font-size: 18px; padding: 6px 10px; }
 .extra-row .extra-n { font-weight: 700; color: var(--primary); font-size: 16px; }
 .name { font-weight: 700; font-size: 16px; }
@@ -223,7 +225,7 @@ table.grid th:first-child, table.grid td:first-child { text-align: left; positio
 
 <script>
 'use strict';
-const APP_VERSION = '1.7.1';
+const APP_VERSION = '1.8.0';
 const SHARED_PATH = 'shared/class-data.json';
 const ADULTS_PATH = 'shared/adults.json'; // 성인 명단 (안드로이드 AdultFile 과 같은 형식)
 const ROSTER_PATH = 'roster.json';
@@ -411,7 +413,9 @@ const RELATIONS = ['아버지', '어머니', '할아버지', '할머니', '기�
 const normKind = k => ({ id: k.id, name: k.name || '', withChild: !!k.withChild });
 const normAdult = a => ({ uid: a.uid, name: a.name || '', kind: a.kind || '', phone: a.phone || '', child: a.child || '', relation: a.relation || '', active: a.active !== false });
 const normAttend = x => ({ d: x.d, a: x.a });
-const normCount = x => ({ d: x.d, n: Math.max(0, parseInt(x.n, 10) || 0) }); // 명단에 없는 어른 인원 (v1.14.0)
+const normCount = x => ({ d: x.d, n: Math.max(0, parseInt(x.n, 10) || 0), k: x.k || '' }); // 명단에 없는 인원 (v1.14.0, 카테고리 k 는 앱 v1.16.0 / 웹 1.8.0)
+const countKey = x => x.d + '|' + x.k;
+const countSort = (x, y) => cmp(x.d, y.d) || cmp(x.k, y.k);
 function normAdults(f) {
   return {
     format: 1, updatedAt: f?.updatedAt || '', updatedBy: f?.updatedBy || '',
@@ -429,7 +433,7 @@ function mergeAdults(base, local, remote) {
   const ak = x => x.d + '|' + x.a;
   const attend = [...merge3(m(ak)(b.attend), m(ak)(l.attend), m(ak)(r.attend)).values()].sort((x, y) => cmp(x.d, y.d) || cmp(x.a, y.a));
   const bc = b.counts || [], lc = l.counts || [], rc = r.counts || [];
-  const counts = [...merge3(m(x => x.d)(bc), m(x => x.d)(lc), m(x => x.d)(rc)).values()].filter(x => x.n > 0).sort((x, y) => cmp(x.d, y.d));
+  const counts = [...merge3(m(countKey)(bc), m(countKey)(lc), m(countKey)(rc)).values()].filter(x => x.n > 0).sort(countSort);
   return { ...l, kinds, adults, attend, counts };
 }
 // ── HG Adult (shared/hg-adult.json, 안드로이드 HgMerge 와 같은 규칙) ──
@@ -455,7 +459,7 @@ function mergeHg(base, local, remote) {
   const people = [...merge3(m(a => a.uid)(b.people), m(a => a.uid)(l.people), m(a => a.uid)(r.people)).values()].sort((x, y) => cmp(x.uid, y.uid));
   const ak = x => x.d + '|' + x.a;
   const attend = [...merge3(m(ak)(b.attend), m(ak)(l.attend), m(ak)(r.attend)).values()].sort((x, y) => cmp(x.d, y.d) || cmp(x.a, y.a));
-  const counts = [...merge3(m(x => x.d)(b.counts), m(x => x.d)(l.counts), m(x => x.d)(r.counts)).values()].filter(x => x.n > 0).sort((x, y) => cmp(x.d, y.d));
+  const counts = [...merge3(m(countKey)(b.counts), m(countKey)(l.counts), m(countKey)(r.counts)).values()].filter(x => x.n > 0).sort(countSort);
   return { ...l, kinds, people, attend, counts };
 }
 const hgContent = f => f && JSON.stringify({ k: f.kinds, p: f.people, t: f.attend, c: f.counts });
@@ -912,12 +916,15 @@ function attendanceCount(d) {
   const overlap = hgPeople.filter(p => p.from && came.has(p.from)).length;
   const hgKids = kids.length + adults.length + extra, hgAdult = hg.length + hgExtra;
   // 카테고리별 인원 (카테고리 순서, 모르는 카테고리는 '카테고리 없음')
-  const byKind = (kinds, people) => { const ids = new Set(kinds.map(k => k.id)); const other = people.filter(p => !ids.has(p.kind)).length;
-    return [...kinds.map(k => [k.name, people.filter(p => p.kind === k.id).length]), ...(other ? [['카테고리 없음', other]] : [])]; };
+  // 카테고리별 = 명단에서 참석한 사람 + 명단에 없는 인원 (카테고리 없이 넣은 인원은 '미지정')
+  const byKind = (kinds, people, counts) => { const ids = new Set(kinds.map(k => k.id)); const other = people.filter(p => !ids.has(p.kind)).length;
+    const un = counts.filter(c => !ids.has(c.k)).reduce((t, c) => t + c.n, 0);
+    return [...kinds.map(k => [k.name, people.filter(p => p.kind === k.id).length + counts.filter(c => c.k === k.id).reduce((t, c) => t + c.n, 0)]),
+      ...(other ? [['카테고리 없음', other]] : []), ...(un ? [['미지정', un]] : [])]; };
   const adultPeople = [...came].map(u => ab.get(u));
   // 전체 = HG Kids + HG Adult (두 예배에 모두 온 분은 예배마다 한 번씩)
   return { kids, adults, extra, hg, hgExtra, overlap, hgKids, hgAdult, total: hgKids + hgAdult,
-    adultKinds: byKind(f.kinds, adultPeople), hgKinds: byKind(h.kinds, hgPeople) };
+    adultKinds: byKind(f.kinds, adultPeople, (f.counts || []).filter(x => x.d === d)), hgKinds: byKind(h.kinds, hgPeople, h.counts.filter(x => x.d === d)) };
 }
 
 const lines = arr => `<div class="att-lines">${arr.map(([k, c]) => `<i>${esc(k)} <b>${c}</b></i>`).join(' · ')}</div>`;
@@ -931,8 +938,8 @@ function attendanceHtml() {
       <div class="lbl">${esc(d.slice(0, 4))}년 ${fmtMD(d)}<small>눌러서 날짜 바꾸기</small><input type="date" id="attDate" value="${d}"></div>
       <button data-act="attNext" aria-label="다음 주">›</button></div>
     <div class="att-card big" style="--c:#FFE9B0" data-attlist="total"><b>전체</b><span>Total${ready ? ` · HG Kids ${n.hgKids} + HG Adult ${n.hgAdult}` : ''}</span><em>${v('total')}</em></div>
-    <div class="att-card" style="--c:#8AB6FF" data-attlist="hgKids"><b>HG Kids</b><span>아이들 + 성인</span><em>${v('hgKids')}</em>${ready ? lines([['아이들', n.kids.length], ...n.adultKinds, ...(n.extra ? [['명단 외', n.extra]] : [])]) : ''}</div>
-    <div class="att-card" style="--c:#C9A7FF" data-attlist="hgAdult"><b>HG Adult</b><span>어른 예배</span><em>${v('hgAdult')}</em>${ready ? lines([...n.hgKinds, ...(n.hgExtra ? [['명단 외', n.hgExtra]] : [])]) : ''}</div>
+    <div class="att-card" style="--c:#8AB6FF" data-attlist="hgKids"><b>HG Kids</b><span>아이들 + 성인</span><em>${v('hgKids')}</em>${ready ? lines([['아이들', n.kids.length], ...n.adultKinds]) : ''}</div>
+    <div class="att-card" style="--c:#C9A7FF" data-attlist="hgAdult"><b>HG Adult</b><span>어른 예배</span><em>${v('hgAdult')}</em>${ready ? lines(n.hgKinds) : ''}</div>
     <div class="att-note">${ready ? "숫자를 누르면 명단을 볼 수 있어요. 아이들은 반모임의 '출석', 성인은 성인 명단의 '참석', HG Adult 는 HG Adult 명단의 '참석'으로 셉니다." + (n.overlap ? ` 두 예배에 모두 온 분(${n.overlap}명)은 예배마다 한 번씩 셉니다.` : '') : '기록을 불러오면 인원이 보여요.'}</div>`;
 }
 
@@ -1097,16 +1104,13 @@ function renderAdults() {
   const kindName = new Map(f.kinds.map(k => [k.id, k.name]));
   const order = id => { const i = f.kinds.findIndex(k => k.id === id); return i < 0 ? 99 : i; };
   const came = new Set(f.attend.filter(x => x.d === d).map(x => x.a));
-  const extra = (f.counts || []).find(x => x.d === d)?.n || 0; // 명단에 없는 어른
+  const extra = (f.counts || []).filter(x => x.d === d).reduce((t, x) => t + x.n, 0); // 명단에 없는 어른
   const list = f.adults.filter(a => state.adultInactive || a.active).filter(a => !state.adultKind || a.kind === state.adultKind)
     .sort((a, b) => order(a.kind) - order(b.kind) || cmp(a.name, b.name));
   $('#hdr').innerHTML = header('성인', '교역자 · 교사 · 학부모 · 기타',
     `<div class="datebar"><button data-act="prevWeek">‹</button><div class="lbl">${fmtMD(d)}<input type="date" id="dateInput" value="${d}"></div><button data-act="nextWeek">›</button></div>
      <div class="stats"><div class="stat"><b>${f.adults.filter(a => came.has(a.uid)).length + extra}</b><span>참석</span></div><div class="stat"><b>${f.adults.filter(a => a.active).length}</b><span>전체</span></div></div>`);
-  let html = `<div class="card row extra-row"><div class="grow"><div class="name">명단에 없는 어른</div><div class="muted">이름 없이 인원만 · 참석 인원에 더해져요</div></div>
-    <button class="btn ghost" data-act="extraMinus" ${extra ? '' : 'disabled'} aria-label="한 명 빼기">−</button>
-    <button class="btn ghost extra-n" data-act="extraEdit">${extra}명</button>
-    <button class="btn ghost" data-act="extraPlus" aria-label="한 명 더하기">+</button></div>`;
+  let html = extraCardHtml('명단에 없는 어른', 'a', f.kinds, (f.counts || []).filter(x => x.d === d));
   html += `<div class="scroll-x"><button class="chip ${!state.adultKind ? 'on' : ''}" data-akind="">전체</button>${f.kinds.map(k =>
     `<button class="chip ${state.adultKind === k.id ? 'on' : ''}" data-akind="${esc(k.id)}">${esc(k.name)}</button>`).join('')}
     <button class="chip ${state.adultInactive ? 'on' : ''}" data-act="adultInactive">비활성 포함</button></div>`;
@@ -1162,15 +1166,26 @@ function adultDialog(a) {
     };
   });
 }
-/** 명단에 없는 어른 인원 (0이면 지움) */
-function setAdultCount(n) {
-  const cur = state.adults || normAdults(null);
+/** 명단에 없는 인원 카드: 카테고리마다 − N + (숫자를 누르면 직접 입력). 카테고리 없이 넣은 예전 인원은 '미지정' (안드로이드 ExtraCountsCard 와 같게) */
+function extraCardHtml(title, scope, kinds, dayCounts) {
+  const ids = new Set(kinds.map(k => k.id));
+  const total = dayCounts.reduce((t, x) => t + x.n, 0);
+  const row = (name, k, n, plus) => `<div class="row extra-row"><span class="grow">${esc(name)}</span>
+    <button class="btn ghost" data-xset="${scope}|${esc(k)}|${n - 1}" ${n ? '' : 'disabled'} aria-label="한 명 빼기">−</button>
+    <button class="btn ghost extra-n" data-xedit="${scope}|${esc(k)}|${esc(name)}" style="${n ? '' : 'color:var(--muted,#888)'}">${n}명</button>
+    ${plus ? `<button class="btn ghost" data-xset="${scope}|${esc(k)}|${n + 1}" aria-label="한 명 더하기">+</button>` : '<span style="width:40px"></span>'}</div>`;
+  return `<div class="card extra-card"><div class="row"><div class="grow"><div class="name">${esc(title)}</div><div class="muted">이름 없이 카테고리별 인원만 · 참석 인원에 더해져요</div></div><b style="color:var(--primary)">합계 ${total}명</b></div>
+    ${kinds.map(k => row(k.name, k.id, dayCounts.find(x => x.k === k.id)?.n || 0, true)).join('')}
+    ${dayCounts.filter(x => !ids.has(x.k)).map(x => row('미지정', x.k, x.n, false)).join('')}</div>`;
+}
+function countNow(scope, k) { return ((scope === 'h' ? state.hg : state.adults)?.counts || []).find(x => x.d === state.date && x.k === k)?.n || 0; }
+function setCount(scope, k, n) {
   const d = state.date;
-  const rest = (cur.counts || []).filter(x => x.d !== d);
-  state.adults = { ...cur, counts: n > 0 ? [...rest, { d, n }].sort((x, y) => cmp(x.d, y.d)) : rest };
+  const upd = cur => { const rest = (cur.counts || []).filter(x => !(x.d === d && x.k === k)); return { ...cur, counts: n > 0 ? [...rest, { d, n, k }].sort(countSort) : rest }; };
+  if (scope === 'h') { hgUpdate(upd); return; }
+  state.adults = upd(state.adults || normAdults(null));
   markAdultsDirty(); render();
 }
-function adultCountNow() { return (state.adults?.counts || []).find(x => x.d === state.date)?.n || 0; }
 function toggleAdultAttend(uid) {
   const cur = state.adults || normAdults(null);
   const d = state.date;
@@ -1187,7 +1202,7 @@ function renderHg() {
   const kindName = new Map(f.kinds.map(k => [k.id, k.name]));
   const order = id => { const i = f.kinds.findIndex(k => k.id === id); return i < 0 ? 99 : i; };
   const came = new Set(f.attend.filter(x => x.d === d).map(x => x.a));
-  const extra = f.counts.find(x => x.d === d)?.n || 0;
+  const extra = f.counts.filter(x => x.d === d).reduce((t, x) => t + x.n, 0);
   const active = f.people.filter(p => p.active);
   const nations = [...active.reduce((m, p) => m.set(hgNationOf(p), (m.get(hgNationOf(p)) || 0) + 1), new Map())].sort((a, b) => b[1] - a[1]);
   const list = f.people.filter(p => state.hgInactive || p.active).filter(p => !state.hgKind || p.kind === state.hgKind)
@@ -1196,10 +1211,7 @@ function renderHg() {
   $('#hdr').innerHTML = header('HG Adult', f.kinds.map(k => k.name).join(' · '),
     `<div class="datebar"><button data-act="prevWeek">‹</button><div class="lbl">${fmtMD(d)}<input type="date" id="dateInput" value="${d}"></div><button data-act="nextWeek">›</button></div>
      <div class="stats"><div class="stat"><b>${f.people.filter(p => came.has(p.uid)).length + extra}</b><span>참석</span></div><div class="stat"><b>${active.length}</b><span>전체</span></div></div>`);
-  let html = `<div class="card row extra-row"><div class="grow"><div class="name">명단에 없는 인원</div><div class="muted">이름 없이 인원만 · 참석 인원에 더해져요</div></div>
-    <button class="btn ghost" data-act="hgMinus" ${extra ? '' : 'disabled'} aria-label="한 명 빼기">−</button>
-    <button class="btn ghost extra-n" data-act="hgEdit">${extra}명</button>
-    <button class="btn ghost" data-act="hgPlus" aria-label="한 명 더하기">+</button></div>`;
+  let html = extraCardHtml('명단에 없는 인원', 'h', f.kinds, f.counts.filter(x => x.d === d));
   if (nations.length) html += `<div class="muted" style="margin:4px 4px 0">국적</div><div class="scroll-x">${nations.map(([n, c]) =>
     `<button class="chip ${state.hgNation === n ? 'on' : ''}" data-hnation="${esc(n)}">${n === '미입력' ? '❔' : flagOf(n)} ${esc(n)} ${c}</button>`).join('')}</div>`;
   html += `<div class="scroll-x"><button class="chip ${!state.hgKind ? 'on' : ''}" data-hkind="">전체</button>${f.kinds.map(k =>
@@ -1306,11 +1318,6 @@ function hgImportDialog() {
       close(); toast(`${add.length}명을 가져왔어요.`);
     };
   });
-}
-function hgCountNow() { return (state.hg?.counts || []).find(x => x.d === state.date)?.n || 0; }
-function setHgCount(n) {
-  const d = state.date;
-  hgUpdate(cur => { const rest = cur.counts.filter(x => x.d !== d); return { ...cur, counts: n > 0 ? [...rest, { d, n }].sort((x, y) => cmp(x.d, y.d)) : rest }; });
 }
 function toggleHgAttend(uid) {
   const d = state.date;
@@ -1618,6 +1625,13 @@ document.addEventListener('click', e => {
   if (ds.aatt) { toggleAdultAttend(ds.aatt); return; }
   if (ds.aedit) { adultDialog((state.adults?.adults || []).find(a => a.uid === ds.aedit)); return; }
   if (ds.akind !== undefined) { state.adultKind = ds.akind; render(); return; }
+  if (ds.xset) { const [sc, k, n] = ds.xset.split('|'); setCount(sc, k, Math.max(0, +n)); return; }
+  if (ds.xedit) {
+    const [sc, k, name] = ds.xedit.split('|');
+    const v = prompt(`${name} · 명단에 없는 인원 · ${fmtMD(state.date)}\n인원을 숫자로 넣어 주세요.`, String(countNow(sc, k) || ''));
+    if (v != null) setCount(sc, k, Math.max(0, parseInt(v.replace(/\D/g, ''), 10) || 0));
+    return;
+  }
   if (ds.hatt) { toggleHgAttend(ds.hatt); return; }
   if (ds.hedit) { hgDialog((state.hg?.people || []).find(p => p.uid === ds.hedit)); return; }
   if (ds.hkind !== undefined) { state.hgKind = ds.hkind; render(); return; }
@@ -1649,23 +1663,9 @@ document.addEventListener('click', e => {
     case 'addStudent': studentDialog(null); break;
     case 'addAdult': adultDialog(null); break;
     case 'adultInactive': state.adultInactive = !state.adultInactive; render(); break;
-    case 'extraPlus': setAdultCount(adultCountNow() + 1); break;
-    case 'extraMinus': setAdultCount(Math.max(0, adultCountNow() - 1)); break;
-    case 'extraEdit': {
-      const v = prompt(`명단에 없는 어른 · ${fmtMD(state.date)}\n인원을 숫자로 넣어 주세요.`, String(adultCountNow() || ''));
-      if (v != null) setAdultCount(Math.max(0, parseInt(v.replace(/\D/g, ''), 10) || 0));
-      break;
-    }
     case 'addHg': hgDialog(null); break;
     case 'hgImport': hgImportDialog(); break;
     case 'hgInactive': state.hgInactive = !state.hgInactive; render(); break;
-    case 'hgPlus': setHgCount(hgCountNow() + 1); break;
-    case 'hgMinus': setHgCount(Math.max(0, hgCountNow() - 1)); break;
-    case 'hgEdit': {
-      const v = prompt(`명단에 없는 인원 · ${fmtMD(state.date)}\n인원을 숫자로 넣어 주세요.`, String(hgCountNow() || ''));
-      if (v != null) setHgCount(Math.max(0, parseInt(v.replace(/\D/g, ''), 10) || 0));
-      break;
-    }
     case 'searchInactive': state.searchInactive = !state.searchInactive; render(); break;
     case 'rankShare': rankShareDialog(); break;
   }
