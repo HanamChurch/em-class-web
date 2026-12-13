@@ -219,7 +219,7 @@ table.grid th:first-child, table.grid td:first-child { text-align: left; positio
 
 <script>
 'use strict';
-const APP_VERSION = '1.6.0';
+const APP_VERSION = '1.6.1';
 const SHARED_PATH = 'shared/class-data.json';
 const ADULTS_PATH = 'shared/adults.json'; // 성인 명단 (안드로이드 AdultFile 과 같은 형식)
 const ROSTER_PATH = 'roster.json';
@@ -700,6 +700,7 @@ function render() {
   $('#intro').classList.add('hidden'); $('#app').classList.remove('hidden');
   renderNav(); renderSync();
   if (state.group === 'ADULTS') { renderAdults(); return; }
+  if (state.group === 'ALL') { renderStudents(); return; }
   if (!state.shared) {
     $('#hdr').innerHTML = header('EM CLASS', '');
     $('#main').innerHTML = `<div class="empty">${cfg().token ? '기록을 불러오는 중…' : '오른쪽 위 ☰ 버튼에서 토큰을 넣어 주세요.'}</div>`;
@@ -708,13 +709,14 @@ function render() {
   ({ meeting: renderMeeting, review: renderReview, ranking: renderRanking, students: renderStudents })[state.tab]();
 }
 function header(title, sub, extra = '') {
-  const n = state.group === 'ADULTS' ? { ko: '성인', en: 'Adults' } : className(state.group);
+  const n = state.group === 'ADULTS' ? { ko: '성인', en: 'Adults' } : state.group === 'ALL' ? { ko: '전체', en: 'All' } : className(state.group);
   return `<div class="row"><h1>${esc(title)}</h1><span class="badge">${esc(n.ko)} · ${esc(n.en)}</span>
     <button class="icon-btn" data-act="settings" aria-label="설정">${svg('menu')}</button></div>
     ${sub ? `<div class="sub">${esc(sub)}</div>` : ''}${extra}`;
 }
 function renderNav() {
   const tabs = [['meeting', '반모임'], ['review', '리뷰'], ['ranking', '랭킹'], ['students', '학생']];
+  if (state.group === 'ALL') { $('#nav').innerHTML = `<button data-act="home">${svg('home')}<span>처음</span></button><button class="on">${svg('students')}<span>전체 학생</span></button>`; return; }
   if (state.group === 'ADULTS') { $('#nav').innerHTML = `<button data-act="home">${svg('home')}<span>처음</span></button><button class="on">${svg('students')}<span>성인</span></button>`; return; }
   $('#nav').innerHTML = `<button data-act="home">${svg('home')}<span>처음</span></button>`
     + tabs.map(([k, l]) => `<button class="${state.tab === k ? 'on' : ''}" data-tab="${k}">${svg(k)}<span>${l}</span></button>`).join('');
@@ -1156,7 +1158,8 @@ const MISSING = [
 function renderStudents() {
   const q = state.stuQuery.trim().toLowerCase();
   // 이 반 학생 + 미분류 학생만 (미분류 방에서는 모두)
-  const groups = state.group === 'UNASSIGNED' ? CLASSES.map(c => c.id) : [state.group, 'UNASSIGNED'];
+  const all = state.group === 'UNASSIGNED' || state.group === 'ALL'; // 전체 학생 명단(처음 화면 ☰)도 모든 반
+  const groups = all ? CLASSES.map(c => c.id) : [state.group, 'UNASSIGNED'];
   let list = students().filter(s => state.stuInactive || s.active !== false)
     .filter(s => groups.includes(classOf(s)))
     .filter(s => !q || [s.nameKo, s.nameEn, s.school, s.phone].some(x => String(x || '').toLowerCase().includes(q)));
@@ -1165,7 +1168,7 @@ function renderStudents() {
   if (sel.length) list = list.filter(s => sel.some(m => m[2](s)));
   // 반에 들어왔으면 이 반과 미분류 인원을 따로 (합치면 반 인원처럼 보여서). 미분류 방에서는 전체
   const nOf = g => list.filter(s => classOf(s) === g).length;
-  const countLine = state.group === 'UNASSIGNED' ? `전체 ${list.length}명`
+  const countLine = all ? `전체 ${list.length}명`
     : `${className(state.group).ko} ${nOf(state.group)}명 · 미분류 ${nOf('UNASSIGNED')}명`;
   $('#hdr').innerHTML = header('학생', countLine,
     `<div class="search"><span>🔍</span><input id="stuSearch" placeholder="이름·학교·전화번호 검색" value="${esc(state.stuQuery)}"></div>`);
@@ -1311,6 +1314,7 @@ function studentDialog(st) {
 function settingsDialog() {
   const c = cfg();
   dialog(`<h2>설정</h2>
+    ${state.group ? '' : `<button class="btn ghost" id="allStu" style="width:100%;margin-bottom:10px">👥 전체 학생 명단</button>`}
     <label class="field"><span>GitHub 토큰 (관리자에게 받은 것)</span><input id="s_token" type="password" autocomplete="off" placeholder="${c.token ? '저장됨 · 바꿀 때만 입력' : 'github_pat_…'}"></label>
     <label class="field"><span>내 이름 (기록 이력에 표시, 선택)</span><input id="s_who" value="${esc(c.who)}"></label>
     <details><summary class="muted">저장소 (보통 바꿀 필요 없음)</summary>
@@ -1322,6 +1326,8 @@ function settingsDialog() {
     <div class="muted">토큰은 이 기기 브라우저에만 저장돼요. EM CLASS 웹 v${APP_VERSION}</div>
     <div class="btns">${c.token ? '<button class="btn danger" id="forget">이 기기에서 지우기</button>' : ''}<button class="btn ghost" id="cancel">닫기</button><button class="btn primary" id="ok">저장</button></div>`, (el, close) => {
     el.querySelector('#cancel').onclick = close;
+    // 처음 화면 ☰ → 전체 학생 명단 (모든 반 학생 탭)
+    el.querySelector('#allStu')?.addEventListener('click', () => { close(); state.group = 'ALL'; state.tab = 'students'; render(); });
     el.querySelector('#forget')?.addEventListener('click', () => {
       if (!confirm('이 기기의 토큰과 저장된 기록 사본을 지울까요? (저장소의 기록은 그대로예요)')) return;
       ['cfg', 'base', 'local', 'roster', 'dirty', 'syncMsg', 'group', 'adults', 'adultsBase'].forEach(LS.del);
