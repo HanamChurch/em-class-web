@@ -130,6 +130,9 @@ nav button.on svg { background: var(--primary-soft); border-radius: 12px; paddin
 .seg { display: flex; background: rgba(255,255,255,.14); border-radius: 12px; padding: 3px; margin-top: 10px; }
 .seg button { flex: 1; color: #fff; padding: 7px; border-radius: 10px; font-size: 14px; }
 .seg button.on { background: #fff; color: var(--navy); font-weight: 700; }
+#intro .att-lines { color: rgba(255,255,255,.9); font-size: 14px; line-height: 1.7; margin-top: 4px; }
+#intro .att-lines i { font-style: normal; white-space: nowrap; }
+#intro .att-lines b { display: inline; font-size: 14px; }
 #intro .hg-sec { color: #FFE9B0; font-weight: 900; font-size: 14px; margin: 6px 4px -2px; letter-spacing: .5px; }
 h3.sec { font-size: 15px; margin: 14px 4px 6px; color: var(--primary); }
 table.grid { width: 100%; border-collapse: collapse; font-size: 13px; background: #fff; }
@@ -220,7 +223,7 @@ table.grid th:first-child, table.grid td:first-child { text-align: left; positio
 
 <script>
 'use strict';
-const APP_VERSION = '1.7.0';
+const APP_VERSION = '1.7.1';
 const SHARED_PATH = 'shared/class-data.json';
 const ADULTS_PATH = 'shared/adults.json'; // 성인 명단 (안드로이드 AdultFile 과 같은 형식)
 const ROSTER_PATH = 'roster.json';
@@ -908,9 +911,16 @@ function attendanceCount(d) {
   const came = new Set(f.attend.filter(x => x.d === d && ab.has(x.a)).map(x => x.a));
   const overlap = hgPeople.filter(p => p.from && came.has(p.from)).length;
   const hgKids = kids.length + adults.length + extra, hgAdult = hg.length + hgExtra;
-  return { kids, adults, extra, hg, hgExtra, overlap, hgKids, hgAdult, total: hgKids + hgAdult - overlap };
+  // 카테고리별 인원 (카테고리 순서, 모르는 카테고리는 '카테고리 없음')
+  const byKind = (kinds, people) => { const ids = new Set(kinds.map(k => k.id)); const other = people.filter(p => !ids.has(p.kind)).length;
+    return [...kinds.map(k => [k.name, people.filter(p => p.kind === k.id).length]), ...(other ? [['카테고리 없음', other]] : [])]; };
+  const adultPeople = [...came].map(u => ab.get(u));
+  // 전체 = HG Kids + HG Adult (두 예배에 모두 온 분은 예배마다 한 번씩)
+  return { kids, adults, extra, hg, hgExtra, overlap, hgKids, hgAdult, total: hgKids + hgAdult,
+    adultKinds: byKind(f.kinds, adultPeople), hgKinds: byKind(h.kinds, hgPeople) };
 }
 
+const lines = arr => `<div class="att-lines">${arr.map(([k, c]) => `<i>${esc(k)} <b>${c}</b></i>`).join(' · ')}</div>`;
 function attendanceHtml() {
   const d = state.attDate;
   const ready = !!state.shared;
@@ -920,12 +930,10 @@ function attendanceHtml() {
     <div class="att-date"><button data-act="attPrev" aria-label="지난주">‹</button>
       <div class="lbl">${esc(d.slice(0, 4))}년 ${fmtMD(d)}<small>눌러서 날짜 바꾸기</small><input type="date" id="attDate" value="${d}"></div>
       <button data-act="attNext" aria-label="다음 주">›</button></div>
-    <div class="att-card big" style="--c:#FFE9B0" data-attlist="total"><b>전체</b><span>Total · 겹치는 분은 한 번만</span><em>${v('total')}</em></div>
-    <div class="att-row"><div class="att-card" style="--c:#8AB6FF" data-attlist="hgKids"><b>HG Kids</b><span>아이들 + 성인</span><em>${v('hgKids')}</em></div>
-      <div class="att-card" style="--c:#C9A7FF" data-attlist="hgAdult"><b>HG Adult</b><span>어른 예배</span><em>${v('hgAdult')}</em></div></div>
-    <div class="att-row"><div class="att-card" style="--c:#8AB6FF" data-attlist="kids"><b>아이들</b><span>반모임 출석</span><em>${v('kids')}</em></div>
-      <div class="att-card" style="--c:#FFB38A" data-attlist="adults"><b>성인</b><span>성인 참석</span><em>${v('adults')}</em></div></div>
-    <div class="att-note">${ready ? "숫자를 누르면 명단을 볼 수 있어요. 아이들은 반모임의 '출석', 성인은 성인 명단의 '참석', HG Adult 는 HG Adult 명단의 '참석'으로 셉니다." + (n.overlap ? ` 양쪽에 참석한 ${n.overlap}명은 '전체'에서 한 번만 셉니다.` : '') : '기록을 불러오면 인원이 보여요.'}</div>`;
+    <div class="att-card big" style="--c:#FFE9B0" data-attlist="total"><b>전체</b><span>Total${ready ? ` · HG Kids ${n.hgKids} + HG Adult ${n.hgAdult}` : ''}</span><em>${v('total')}</em></div>
+    <div class="att-card" style="--c:#8AB6FF" data-attlist="hgKids"><b>HG Kids</b><span>아이들 + 성인</span><em>${v('hgKids')}</em>${ready ? lines([['아이들', n.kids.length], ...n.adultKinds, ...(n.extra ? [['명단 외', n.extra]] : [])]) : ''}</div>
+    <div class="att-card" style="--c:#C9A7FF" data-attlist="hgAdult"><b>HG Adult</b><span>어른 예배</span><em>${v('hgAdult')}</em>${ready ? lines([...n.hgKinds, ...(n.hgExtra ? [['명단 외', n.hgExtra]] : [])]) : ''}</div>
+    <div class="att-note">${ready ? "숫자를 누르면 명단을 볼 수 있어요. 아이들은 반모임의 '출석', 성인은 성인 명단의 '참석', HG Adult 는 HG Adult 명단의 '참석'으로 셉니다." + (n.overlap ? ` 두 예배에 모두 온 분(${n.overlap}명)은 예배마다 한 번씩 셉니다.` : '') : '기록을 불러오면 인원이 보여요.'}</div>`;
 }
 
 /** 참석현황에서 숫자를 누르면 그날 명단 */
