@@ -65,6 +65,12 @@ input, textarea, select { font: inherit; color: inherit; }
 #intro .att-card.big em { font-size: 40px; }
 #intro .att-note { font-size: 12px; opacity: .7; }
 #intro .gear { position: absolute; right: 10px; top: calc(var(--safe-top) + 10px); padding: 10px; z-index: 2; }
+#intro .gear.find { right: 58px; }
+#intro .sres { text-align: left; color: var(--text); }
+#intro .search input { color: var(--text); font-size: 16px; }
+#intro .sres h3.sec { color: #FFE9B0; }
+#intro .sres .empty { color: #fff; opacity: .8; text-align: center; padding: 20px 0; }
+#intro .sres .chip { margin: 8px 0; }
 #intro .note { margin-top: 18px; background: rgba(0,0,0,.35); border-radius: 14px; padding: 12px 14px; font-size: 14px; line-height: 1.5; text-align: left; }
 
 /* 앱 */
@@ -80,6 +86,8 @@ header .sub { font-size: 12.5px; opacity: .78; margin-top: 2px; }
 #sync.err { color: var(--error); }
 #sync button { margin-left: auto; color: var(--primary); font-weight: 600; }
 main { flex: 1; overflow-y: auto; padding: 10px 12px calc(84px + var(--safe-bottom)); -webkit-overflow-scrolling: touch; }
+/* '+ 성인 추가'·'+ 학생 추가' 버튼이 있는 화면: 마지막 줄이 버튼 뒤로 숨지 않게 버튼 높이만큼 더 띄움 */
+main.has-fab { padding-bottom: calc(150px + var(--safe-bottom)); }
 nav { position: fixed; left: 0; right: 0; bottom: 0; background: #fff; border-top: 1px solid var(--line); display: flex; padding-bottom: var(--safe-bottom); z-index: 5; }
 nav button { flex: 1; padding: 8px 0 7px; display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 11.5px; color: var(--sub); }
 nav button svg { width: 24px; height: 24px; fill: currentColor; }
@@ -100,6 +108,12 @@ nav button.on svg { background: var(--primary-soft); border-radius: 12px; paddin
 .stu { display: flex; gap: 10px; }
 .avatar { width: 44px; height: 44px; border-radius: 50%; flex: none; background: var(--primary-soft); color: var(--primary); display: flex; align-items: center; justify-content: center; font-weight: 700; overflow: hidden; }
 .avatar img { width: 100%; height: 100%; object-fit: cover; }
+.big-av .avatar { width: 64px; height: 64px; font-size: 24px; }
+.photo-row { align-items: center; gap: 8px; flex-wrap: wrap; margin: 4px 0 8px; }
+.photo-row label.btn { cursor: pointer; }
+.extra-row { align-items: center; gap: 4px; }
+.extra-row .btn { min-width: 40px; font-size: 18px; padding: 6px 10px; }
+.extra-row .extra-n { font-weight: 700; color: var(--primary); font-size: 16px; }
 .name { font-weight: 700; font-size: 16px; }
 .name small { font-weight: 400; color: var(--sub); font-size: 12px; margin-left: 4px; }
 .pts { font-weight: 800; color: var(--primary); white-space: nowrap; }
@@ -186,6 +200,7 @@ table.grid th:first-child, table.grid td:first-child { text-align: left; positio
     <rect x="79.6" y="35.4" width=".8" height="6" fill="#241A3D"/><rect x="78.3" y="36.9" width="3.4" height=".7" fill="#241A3D"/>
     <path d="M0 47 Q 35 43 70 47 T 100 46 V100 H0Z" fill="#241A3D"/>
   </svg>
+  <button class="gear find icon-btn" id="introSearch" aria-label="전체 검색"><svg viewBox="0 0 24 24" style="fill:#fff"><path d="M15.5 14h-.8l-.3-.3A6.5 6.5 0 1 0 14 15.5l.3.3v.8l5 5 1.5-1.5-5-5zm-6 0a4.5 4.5 0 1 1 0-9 4.5 4.5 0 0 1 0 9z"/></svg></button>
   <button class="gear icon-btn" id="introGear" aria-label="설정"><svg viewBox="0 0 24 24" style="fill:#fff"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg></button>
   <div class="inner">
     <svg class="logo" viewBox="0 0 108 108" aria-hidden="true"><circle cx="54" cy="54" r="29" fill="none" stroke="#F5B700" stroke-width="2.5"/><path fill="#fff" d="M50.5 33h7v12h11v7h-11v23h-7V52h-11v-7h11z"/><path fill="#FFE27A" d="M70 31l1.6 5.4L77 38l-5.4 1.6L70 45l-1.6-5.4L63 38l5.4-1.6z"/></svg>
@@ -204,7 +219,7 @@ table.grid th:first-child, table.grid td:first-child { text-align: left; positio
 
 <script>
 'use strict';
-const APP_VERSION = '1.4.0';
+const APP_VERSION = '1.6.0';
 const SHARED_PATH = 'shared/class-data.json';
 const ADULTS_PATH = 'shared/adults.json'; // 성인 명단 (안드로이드 AdultFile 과 같은 형식)
 const ROSTER_PATH = 'roster.json';
@@ -333,6 +348,15 @@ async function ghPutText(c, path, text, message, sha) {
   const resp = await ghFetch(c, 'PUT', path, { body });
   if (!resp.ok) await ghFail(resp, c);
 }
+/** 사진 같은 파일 올리기 (같은 경로에 있으면 그 sha 위에 덮어씀) */
+async function ghPutBytes(c, path, bytes, message) {
+  const cur = await ghFetch(c, 'GET', path);
+  const sha = cur.ok ? (await cur.json()).sha : undefined;
+  const body = { message, content: bytesToB64(bytes), branch: c.branch };
+  if (sha) body.sha = sha;
+  const resp = await ghFetch(c, 'PUT', path, { body });
+  if (!resp.ok) await ghFail(resp, c);
+}
 async function ghGetBlob(c, path) {
   const resp = await ghFetch(c, 'GET', path, { raw: true });
   if (resp.status === 404) return null;
@@ -376,17 +400,19 @@ function mergeShared(base, local, remote) {
 const content = f => f && JSON.stringify({ s: f.settings, e: f.entries, v: f.evangelisms });
 
 // ── 성인 명단 (shared/adults.json, 안드로이드 AdultMerge 와 같은 규칙) ──
-const DEFAULT_KINDS = [{ id: 'PASTOR', name: '교역자', withChild: false }, { id: 'PARENT', name: '학부모', withChild: true }, { id: 'OTHER', name: '기타', withChild: false }];
+const DEFAULT_KINDS = [{ id: 'PASTOR', name: '교역자', withChild: false }, { id: 'TEACHER', name: '교사', withChild: false }, { id: 'PARENT', name: '학부모', withChild: true }, { id: 'OTHER', name: '기타', withChild: false }];
 const RELATIONS = ['아버지', '어머니', '할아버지', '할머니', '기타'];
 const normKind = k => ({ id: k.id, name: k.name || '', withChild: !!k.withChild });
 const normAdult = a => ({ uid: a.uid, name: a.name || '', kind: a.kind || '', phone: a.phone || '', child: a.child || '', relation: a.relation || '', active: a.active !== false });
 const normAttend = x => ({ d: x.d, a: x.a });
+const normCount = x => ({ d: x.d, n: Math.max(0, parseInt(x.n, 10) || 0) }); // 명단에 없는 어른 인원 (v1.14.0)
 function normAdults(f) {
   return {
     format: 1, updatedAt: f?.updatedAt || '', updatedBy: f?.updatedBy || '',
     kinds: (f?.kinds ?? DEFAULT_KINDS).map(normKind),
     adults: (f?.adults || []).map(normAdult),
     attend: (f?.attend || []).map(normAttend),
+    counts: (f?.counts || []).map(normCount).filter(x => x.n > 0),
   };
 }
 function mergeAdults(base, local, remote) {
@@ -396,9 +422,11 @@ function mergeAdults(base, local, remote) {
   const adults = [...merge3(m(a => a.uid)(b.adults), m(a => a.uid)(l.adults), m(a => a.uid)(r.adults)).values()].sort((x, y) => cmp(x.uid, y.uid));
   const ak = x => x.d + '|' + x.a;
   const attend = [...merge3(m(ak)(b.attend), m(ak)(l.attend), m(ak)(r.attend)).values()].sort((x, y) => cmp(x.d, y.d) || cmp(x.a, y.a));
-  return { ...l, kinds, adults, attend };
+  const bc = b.counts || [], lc = l.counts || [], rc = r.counts || [];
+  const counts = [...merge3(m(x => x.d)(bc), m(x => x.d)(lc), m(x => x.d)(rc)).values()].filter(x => x.n > 0).sort((x, y) => cmp(x.d, y.d));
+  return { ...l, kinds, adults, attend, counts };
 }
-const adultContent = f => f && JSON.stringify({ k: f.kinds, a: f.adults, t: f.attend });
+const adultContent = f => f && JSON.stringify({ k: f.kinds, a: f.adults, t: f.attend, c: f.counts || [] });
 
 // ── 상태 ────────────────────────────────────────────────
 const state = {
@@ -407,7 +435,8 @@ const state = {
   group: LS.get('group', null),
   tab: 'meeting',
   date: sundayOf(todayStr()),
-  introPage: 'home', attDate: sundayOf(todayStr()), // 첫 화면: home(반 선택·참석현황) / classes / attend
+  introPage: 'home', attDate: sundayOf(todayStr()), // 첫 화면: home(반 선택·참석현황) / classes / attend / search
+  searchQuery: '', searchInactive: false, // 전체 검색
   month: todayStr().slice(0, 7),
   reviewMode: 0, reviewDate: null,
   rankMode: 'month', rankYear: new Date().getFullYear(),
@@ -563,6 +592,26 @@ async function syncRoster() {
   LS.set('roster', state.roster);
 }
 /** 학생 한 명 저장: 명단을 새로 읽어 그 학생만 바꿔 쓴다 (다른 기기와 겹치면 다시) */
+/** 찍거나 고른 사진을 긴 변 1280px JPEG 로 줄인다 (안드로이드 Media.shrinkJpeg 와 같은 크기). 회전은 브라우저가 맞춰 줌 */
+async function shrinkPhoto(file) {
+  const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' }).catch(() => createImageBitmap(file));
+  const k = Math.min(1, 1280 / Math.max(bmp.width, bmp.height));
+  const cv = document.createElement('canvas');
+  cv.width = Math.round(bmp.width * k); cv.height = Math.round(bmp.height * k);
+  cv.getContext('2d').drawImage(bmp, 0, 0, cv.width, cv.height);
+  const blob = await new Promise(r => cv.toBlob(r, 'image/jpeg', 0.85));
+  return new Uint8Array(await blob.arrayBuffer());
+}
+async function sha256Hex(bytes) { return [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))].map(b => b.toString(16).padStart(2, '0')).join(''); }
+/** 사진을 명단 저장소 media/<uid>.jpg 에 올리고 학생 기록에 넣을 값 (안드로이드 RosterSync 와 같은 형식: 해시가 바뀌면 앱이 받아 감) */
+async function uploadStudentPhoto(st, bytes) {
+  const media = `media/${st.uid}.jpg`;
+  await ghPutBytes(rosterCfg(), media, bytes, `사진: ${st.nameKo || st.nameEn} (EM CLASS 웹)`);
+  const mediaHash = await sha256Hex(bytes);
+  await idbPut(mediaHash, new Blob([bytes], { type: 'image/jpeg' })).catch(() => {});
+  photoUrls.set(mediaHash, URL.createObjectURL(new Blob([bytes], { type: 'image/jpeg' })));
+  return { media, mediaType: 'image', mediaHash };
+}
 async function saveStudent(st) {
   const c = rosterCfg();
   for (let attempt = 0; attempt < 4; attempt++) {
@@ -646,6 +695,7 @@ const svg = k => `<svg viewBox="0 0 24 24">${ICON[k]}</svg>`;
 
 // ── 그리기 ──────────────────────────────────────────────
 function render() {
+  $('#main')?.classList.remove('has-fab');
   if (!state.group) { renderIntro(); return; }
   $('#intro').classList.add('hidden'); $('#app').classList.remove('hidden');
   renderNav(); renderSync();
@@ -685,6 +735,7 @@ function renderIntro() {
   const hasToken = !!cfg().token;
   let html = '';
   if (state.introPage === 'attend') html = attendanceHtml();
+  else if (state.introPage === 'search') html = searchHtml();
   else if (state.introPage !== 'classes') {
     // 처음: 반 선택 · 참석현황 두 묶음
     html = `<div class="home-gap"></div><button class="class-btn group-btn" style="--c:#8AB6FF" data-intro="classes"><span class="dot"></span>
@@ -696,6 +747,51 @@ function renderIntro() {
   else if (state.sync.err) html += `<div class="note">${esc(state.sync.msg)}</div>`;
   $('#pick').innerHTML = html;
   const di = $('#attDate'); if (di) di.onchange = e => { if (e.target.value) { state.attDate = e.target.value; render(); } };
+  const si = $('#allSearch');
+  if (si) si.oninput = e => { state.searchQuery = e.target.value; const pos = e.target.selectionStart; renderIntro(); const n = $('#allSearch'); n.focus(); n.setSelectionRange(pos, pos); };
+}
+
+/** 검색어에 맞는지: 글자 그대로, 또는 숫자만 비교 (010-1234-5678 ↔ 01012345678). 안드로이드 SearchScreen.matches 와 같은 규칙 */
+function matchesQuery(q, ...fields) {
+  q = q.trim(); if (!q) return false;
+  const lq = q.toLowerCase(), qd = q.replace(/\D/g, '');
+  const digitsOnly = qd.length >= 3 && /^[\d\s-]+$/.test(q);
+  return fields.some(f => { f = String(f || ''); return f.toLowerCase().includes(lq) || (digitsOnly && f.replace(/\D/g, '').includes(qd)); });
+}
+
+/** 첫 화면 🔍: 모든 반 학생과 성인을 한 번에 찾기. 누르면 정보 창 */
+function searchHtml() {
+  const q = state.searchQuery;
+  let html = `<div class="intro-back"><button data-intro="home">‹ 처음</button><h2>전체 검색</h2></div>
+    <div class="search"><span>🔍</span><input id="allSearch" placeholder="이름·학교·전화번호·자녀 이름" value="${esc(q)}" autocomplete="off"></div>
+    <div class="sres"><button class="chip ${state.searchInactive ? 'on' : ''}" data-act="searchInactive">비활성 포함</button>`;
+  if (!q.trim()) return html + `<div class="empty">찾을 이름이나 학교, 전화번호를 입력하세요.<br>모든 반 학생과 성인을 함께 찾아요.</div></div>`;
+  const order = CLASSES.map(c => c.id);
+  const stus = students().filter(s => state.searchInactive || s.active !== false)
+    .filter(s => matchesQuery(q, s.nameKo, s.nameEn, s.school, s.phone))
+    .sort((a, b) => (a.active === false) - (b.active === false) || order.indexOf(classOf(a)) - order.indexOf(classOf(b)) || cmp(displayName(a), displayName(b)));
+  const f = state.adults || normAdults(null);
+  const kindName = new Map(f.kinds.map(k => [k.id, k.name]));
+  const ads = f.adults.filter(a => state.searchInactive || a.active).filter(a => matchesQuery(q, a.name, a.child, a.phone))
+    .sort((a, b) => (!a.active) - (!b.active) || cmp(a.name, b.name));
+  if (!stus.length && !ads.length) return html + `<div class="empty">'${esc(q.trim())}'에 맞는 사람이 없어요.</div></div>`;
+  if (stus.length) html += `<h3 class="sec">학생 · ${stus.length}명</h3>`;
+  for (const s of stus) {
+    const by = birthYear(s.birthDate);
+    const info = [className(classOf(s)).ko + (s.classOverride ? ' (직접 지정)' : ''), s.school, s.grade && s.grade + '학년', by && by + '년생'].filter(Boolean).join(' · ');
+    html += `<div class="card stu" data-edit="${esc(s.uid)}" style="opacity:${s.active === false ? .5 : 1}">${avatar(s)}<div class="grow">
+      <div class="name">${esc(displayName(s))}${s.nameEn && s.nameKo ? `<small>${esc(s.nameEn)}</small>` : ''}</div>
+      <div class="muted">${esc(info)}</div>${s.active === false ? '<div class="muted">비활성</div>' : ''}</div>
+      ${s.phone ? `<a href="tel:${esc(s.phone)}" class="btn ghost" onclick="event.stopPropagation()">📞</a>` : ''}</div>`;
+  }
+  if (ads.length) html += `<h3 class="sec">성인 · ${ads.length}명</h3>`;
+  for (const a of ads) {
+    const sub = [a.child && `자녀 ${a.child}${a.relation ? ` (${a.relation})` : ''}`, a.phone, !a.active && '비활성'].filter(Boolean).join(' · ');
+    html += `<div class="card row" data-aedit="${esc(a.uid)}" style="opacity:${a.active ? 1 : .5}"><div class="grow">
+      <div class="name">${esc(a.name)}<small>${esc(kindName.get(a.kind) || '(카테고리 없음)')}</small></div>${sub ? `<div class="muted">${esc(sub)}</div>` : ''}</div>
+      ${a.phone ? `<a href="tel:${esc(a.phone)}" class="btn ghost" onclick="event.stopPropagation()">📞</a>` : ''}</div>`;
+  }
+  return html + '</div>';
 }
 
 /** 참석 인원 (안드로이드 Attendance.count 와 같은 규칙): 아이들은 그날 '출석' 체크, 성인은 성인 명단 '참석' */
@@ -714,14 +810,15 @@ function attendanceCount(d) {
   const adults = [...new Set(f.attend.filter(x => x.d === d && ab.has(x.a)).map(x => x.a))]
     .map(u => ab.get(u)).sort((a, b) => ki(a) - ki(b) || cmp(a.name, b.name))
     .map(a => a.name + (kinds.has(a.kind) ? ` · ${kinds.get(a.kind)}` : ''));
-  return { kids, adults, total: kids.length + adults.length };
+  const extra = (f.counts || []).filter(x => x.d === d).reduce((t, x) => t + x.n, 0); // 명단에 없는 어른
+  return { kids, adults, extra, total: kids.length + adults.length + extra };
 }
 
 function attendanceHtml() {
   const d = state.attDate;
   const ready = !!state.shared;
   const n = attendanceCount(d);
-  const v = k => ready ? (k === 'total' ? n.total : n[k].length) + '명' : '–';
+  const v = k => ready ? (k === 'total' ? n.total : n[k].length + (k === 'adults' ? n.extra : 0)) + '명' : '–';
   return `<div class="intro-back"><button data-intro="home">‹ 처음</button><h2>참석현황</h2></div>
     <div class="att-date"><button data-act="attPrev" aria-label="지난주">‹</button>
       <div class="lbl">${esc(d.slice(0, 4))}년 ${fmtMD(d)}<small>눌러서 날짜 바꾸기</small><input type="date" id="attDate" value="${d}"></div>
@@ -738,8 +835,9 @@ function attendanceList(kind) {
   const n = attendanceCount(state.attDate);
   const title = { total: '전체', kids: '아이들', adults: '성인' }[kind];
   const names = kind === 'total' ? [...n.kids, ...n.adults] : n[kind];
-  dialog(`<h3>${esc(title)} · ${names.length}명</h3><div class="muted">${esc(state.attDate.slice(0, 4))}년 ${fmtMD(state.attDate)}</div>
-    <div style="margin:10px 0;max-height:55vh;overflow:auto;line-height:1.9">${names.length ? names.map((x, i) => `${i + 1}. ${esc(x)}`).join('<br>') : '<span class="muted">참석한 사람이 없어요.</span>'}</div>
+  const extra = kind === 'kids' ? 0 : n.extra;
+  dialog(`<h3>${esc(title)} · ${names.length + extra}명</h3><div class="muted">${esc(state.attDate.slice(0, 4))}년 ${fmtMD(state.attDate)}</div>
+    <div style="margin:10px 0;max-height:55vh;overflow:auto;line-height:1.9">${names.length || extra ? names.map((x, i) => `${i + 1}. ${esc(x)}`).join('<br>') + (extra ? `${names.length ? '<br>' : ''}<b>+ 명단에 없는 어른 ${extra}명</b>` : '') : '<span class="muted">참석한 사람이 없어요.</span>'}</div>
     <div class="row"><span class="grow"></span><button class="btn" data-close>닫기</button></div>`, (el, close) => { el.querySelector('[data-close]').onclick = close; });
 }
 
@@ -754,7 +852,7 @@ function classesHtml(counts) {
   }
   const adultN = (state.adults?.adults || []).filter(a => a.active).length;
   html += `<button class="class-btn" style="--c:#FFB38A" data-pick="ADULTS"><span class="dot"></span>
-    <span><div class="nm">성인</div><div class="en">Adults · 교역자 · 학부모 · 기타</div></span><span class="n">${state.adults ? adultN + '명' : ''}</span></button>`;
+    <span><div class="nm">성인</div><div class="en">Adults · 교역자 · 교사 · 학부모 · 기타</div></span><span class="n">${state.adults ? adultN + '명' : ''}</span></button>`;
   return html;
 }
 
@@ -889,12 +987,17 @@ function renderAdults() {
   const kindName = new Map(f.kinds.map(k => [k.id, k.name]));
   const order = id => { const i = f.kinds.findIndex(k => k.id === id); return i < 0 ? 99 : i; };
   const came = new Set(f.attend.filter(x => x.d === d).map(x => x.a));
+  const extra = (f.counts || []).find(x => x.d === d)?.n || 0; // 명단에 없는 어른
   const list = f.adults.filter(a => state.adultInactive || a.active).filter(a => !state.adultKind || a.kind === state.adultKind)
     .sort((a, b) => order(a.kind) - order(b.kind) || cmp(a.name, b.name));
-  $('#hdr').innerHTML = header('성인', '교역자 · 학부모 · 기타',
+  $('#hdr').innerHTML = header('성인', '교역자 · 교사 · 학부모 · 기타',
     `<div class="datebar"><button data-act="prevWeek">‹</button><div class="lbl">${fmtMD(d)}<input type="date" id="dateInput" value="${d}"></div><button data-act="nextWeek">›</button></div>
-     <div class="stats"><div class="stat"><b>${f.adults.filter(a => came.has(a.uid)).length}</b><span>참석</span></div><div class="stat"><b>${f.adults.filter(a => a.active).length}</b><span>전체</span></div></div>`);
-  let html = `<div class="scroll-x"><button class="chip ${!state.adultKind ? 'on' : ''}" data-akind="">전체</button>${f.kinds.map(k =>
+     <div class="stats"><div class="stat"><b>${f.adults.filter(a => came.has(a.uid)).length + extra}</b><span>참석</span></div><div class="stat"><b>${f.adults.filter(a => a.active).length}</b><span>전체</span></div></div>`);
+  let html = `<div class="card row extra-row"><div class="grow"><div class="name">명단에 없는 어른</div><div class="muted">이름 없이 인원만 · 참석 인원에 더해져요</div></div>
+    <button class="btn ghost" data-act="extraMinus" ${extra ? '' : 'disabled'} aria-label="한 명 빼기">−</button>
+    <button class="btn ghost extra-n" data-act="extraEdit">${extra}명</button>
+    <button class="btn ghost" data-act="extraPlus" aria-label="한 명 더하기">+</button></div>`;
+  html += `<div class="scroll-x"><button class="chip ${!state.adultKind ? 'on' : ''}" data-akind="">전체</button>${f.kinds.map(k =>
     `<button class="chip ${state.adultKind === k.id ? 'on' : ''}" data-akind="${esc(k.id)}">${esc(k.name)}</button>`).join('')}
     <button class="chip ${state.adultInactive ? 'on' : ''}" data-act="adultInactive">비활성 포함</button></div>`;
   for (const a of list) {
@@ -907,7 +1010,7 @@ function renderAdults() {
   }
   if (!list.length) html += `<div class="empty">${state.adults ? '등록된 성인이 없어요.' : (cfg().token ? '성인 명단을 불러오는 중…' : '오른쪽 위 ☰ 에서 토큰을 넣어 주세요.')}</div>`;
   html += `<button class="fab" data-act="addAdult">+ 성인 추가</button>`;
-  $('#main').innerHTML = html;
+  $('#main').innerHTML = html; $('#main').classList.add('has-fab');
   $('#dateInput').onchange = e => { if (e.target.value) { state.date = e.target.value; render(); } };
 }
 function adultDialog(a) {
@@ -949,6 +1052,15 @@ function adultDialog(a) {
     };
   });
 }
+/** 명단에 없는 어른 인원 (0이면 지움) */
+function setAdultCount(n) {
+  const cur = state.adults || normAdults(null);
+  const d = state.date;
+  const rest = (cur.counts || []).filter(x => x.d !== d);
+  state.adults = { ...cur, counts: n > 0 ? [...rest, { d, n }].sort((x, y) => cmp(x.d, y.d)) : rest };
+  markAdultsDirty(); render();
+}
+function adultCountNow() { return (state.adults?.counts || []).find(x => x.d === state.date)?.n || 0; }
 function toggleAdultAttend(uid) {
   const cur = state.adults || normAdults(null);
   const d = state.date;
@@ -1079,7 +1191,7 @@ function renderStudents() {
   }
   if (!list.length) html += `<div class="empty">${sel.length ? '고른 정보가 빠진 학생이 없어요.' : '해당하는 학생이 없어요.'}</div>`;
   html += `<button class="fab" data-act="addStudent">+ 학생 추가</button>`;
-  $('#main').innerHTML = html;
+  $('#main').innerHTML = html; $('#main').classList.add('has-fab');
   const inp = $('#stuSearch');
   inp.oninput = e => { state.stuQuery = e.target.value; const pos = e.target.selectionStart; renderStudents(); const n = $('#stuSearch'); n.focus(); n.setSelectionRange(pos, pos); };
 }
@@ -1156,6 +1268,9 @@ function studentDialog(st) {
   st = st || { uid: newUid('s-'), nameKo: '', nameEn: '', mainName: 'korean', birthDate: '', school: '', grade: '', phone: '', memo: '', active: true, classOverride: '', media: '', mediaType: '', mediaHash: '', deleted: false };
   const auto = className(byBirthYear(birthYear(st.birthDate))).ko;
   dialog(`<h2>${isNew ? '학생 추가' : '학생 정보'}</h2>
+    <div class="row photo-row"><div class="big-av" id="f_photo">${avatar(st)}</div>
+      <label class="btn ghost">📷 사진 찍기<input type="file" accept="image/*" capture="environment" id="f_cam" hidden></label>
+      <label class="btn ghost">앨범에서 고르기<input type="file" accept="image/*" id="f_pick" hidden></label></div>
     <label class="field"><span>한글 성명 *</span><input id="f_nameKo" value="${esc(st.nameKo)}"></label>
     <label class="field"><span>영문 성명</span><input id="f_nameEn" value="${esc(st.nameEn)}"></label>
     <div class="row"><label class="field grow"><span>학교</span><input id="f_school" value="${esc(st.school)}"></label><label class="field" style="width:90px"><span>학년</span><input id="f_grade" value="${esc(st.grade)}"></label></div>
@@ -1165,16 +1280,30 @@ function studentDialog(st) {
     <label class="field"><span>폰번호</span><input id="f_phone" type="tel" value="${esc(st.phone)}"></label>
     <label class="field"><span>메모</span><input id="f_memo" value="${esc(st.memo)}"></label>
     ${isNew ? '' : `<label class="toggle"><span><b>활동 중</b><div class="muted">졸업·이동한 학생은 끄면 기록은 남고 목록에서 빠져요</div></span><input type="checkbox" id="f_active" ${st.active !== false ? 'checked' : ''} style="width:22px;height:22px"></label>`}
-    <div class="muted">사진은 안드로이드 앱이나 bestWorshiper 에서 바꿀 수 있어요. 바꾼 내용은 공유 명단에 바로 저장돼요.</div>
+    <div class="muted">바꾼 내용은 공유 명단에 바로 저장돼요. 동영상은 안드로이드 앱에서 넣을 수 있어요.</div>
     <div class="btns"><button class="btn ghost" id="cancel">취소</button><button class="btn primary" id="ok">저장</button></div>`, (el, close) => {
     el.querySelector('#cancel').onclick = close;
+    let photo = null; // 새로 찍거나 고른 사진 (줄인 JPEG)
+    const onPhoto = async e => {
+      const f = e.target.files?.[0]; if (!f) return;
+      try {
+        photo = await shrinkPhoto(f);
+        el.querySelector('#f_photo').innerHTML = `<div class="avatar"><img src="${URL.createObjectURL(new Blob([photo], { type: 'image/jpeg' }))}" alt=""></div>`;
+      } catch (err) { toast('사진을 읽지 못했어요.'); }
+      e.target.value = '';
+    };
+    el.querySelector('#f_cam').onchange = onPhoto;
+    el.querySelector('#f_pick').onchange = onPhoto;
     el.querySelector('#ok').onclick = async ev => {
       const val = k => el.querySelector('#f_' + k).value.trim();
       const rec = { ...st, nameKo: val('nameKo'), nameEn: val('nameEn'), school: val('school'), grade: val('grade'), birthDate: val('birthDate'), classOverride: val('classOverride'), phone: val('phone'), memo: val('memo') };
       if (!isNew) rec.active = el.querySelector('#f_active').checked;
       if (!rec.nameKo) { toast('한글 성명을 넣어 주세요.'); return; }
       ev.target.disabled = true; ev.target.textContent = '저장 중…';
-      try { await saveStudent(rec); toast('저장했어요.'); close(); render(); }
+      try {
+        if (photo) { ev.target.textContent = '사진 올리는 중…'; Object.assign(rec, await uploadStudentPhoto(rec, photo)); ev.target.textContent = '저장 중…'; }
+        await saveStudent(rec); toast('저장했어요.'); close(); render();
+      }
       catch (e) { toast(e.message); ev.target.disabled = false; ev.target.textContent = '저장'; }
     };
   });
@@ -1264,10 +1393,19 @@ document.addEventListener('click', e => {
     case 'addStudent': studentDialog(null); break;
     case 'addAdult': adultDialog(null); break;
     case 'adultInactive': state.adultInactive = !state.adultInactive; render(); break;
+    case 'extraPlus': setAdultCount(adultCountNow() + 1); break;
+    case 'extraMinus': setAdultCount(Math.max(0, adultCountNow() - 1)); break;
+    case 'extraEdit': {
+      const v = prompt(`명단에 없는 어른 · ${fmtMD(state.date)}\n인원을 숫자로 넣어 주세요.`, String(adultCountNow() || ''));
+      if (v != null) setAdultCount(Math.max(0, parseInt(v.replace(/\D/g, ''), 10) || 0));
+      break;
+    }
+    case 'searchInactive': state.searchInactive = !state.searchInactive; render(); break;
     case 'rankShare': rankShareDialog(); break;
   }
 });
 $('#introGear').onclick = settingsDialog;
+$('#introSearch').onclick = () => { state.introPage = 'search'; render(); setTimeout(() => $('#allSearch')?.focus(), 50); };
 
 // ── 시작 ────────────────────────────────────────────────
 render();
