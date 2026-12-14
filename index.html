@@ -175,6 +175,13 @@ table.grid th:first-child, table.grid td:first-child { text-align: left; positio
 .viewer .hint { position: absolute; bottom: calc(16px + env(safe-area-inset-bottom)); left: 0; right: 0; text-align: center; color: rgba(255,255,255,.6); font-size: 13px; }
 .big-av.zoomable { cursor: zoom-in; }
 .big-av .zoom-hint { font-size: 11px; color: var(--muted, #888); text-align: center; margin-top: 2px; }
+.cropper { position: fixed; inset: 0; background: #000; z-index: 50; display: flex; flex-direction: column; color: #fff; }
+.cropper .tip { padding: calc(14px + env(safe-area-inset-top)) 16px 10px; font-size: 14px; }
+.cropper .area { flex: 1; position: relative; min-height: 0; }
+.cropper canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; display: block; }
+.cropper .cbar { display: flex; gap: 12px; padding: 12px 16px calc(14px + env(safe-area-inset-bottom)); }
+.cropper .cbar button { flex: 1; padding: 12px; border-radius: 12px; font-size: 16px; border: 1px solid #fff; background: transparent; color: #fff; }
+.cropper .cbar .ok { background: var(--primary, #3949AB); border-color: var(--primary, #3949AB); font-weight: 700; }
 .toast { position: fixed; left: 50%; bottom: calc(90px + var(--safe-bottom)); transform: translateX(-50%); background: #263238; color: #fff; padding: 10px 16px; border-radius: 12px; font-size: 14px; z-index: 30; max-width: 90%; }
 .empty { text-align: center; color: var(--sub); padding: 40px 10px; }
 
@@ -231,7 +238,7 @@ table.grid th:first-child, table.grid td:first-child { text-align: left; positio
 
 <script>
 'use strict';
-const APP_VERSION = '1.8.1';
+const APP_VERSION = '1.9.0';
 const SHARED_PATH = 'shared/class-data.json';
 const ADULTS_PATH = 'shared/adults.json'; // 성인 명단 (안드로이드 AdultFile 과 같은 형식)
 const ROSTER_PATH = 'roster.json';
@@ -1246,7 +1253,7 @@ function hgDialog(p) {
     <div class="row photo-row"><div class="big-av" id="h_photo">${hgAvatar(p)}</div>
       <label class="btn ghost">📷 사진 찍기<input type="file" accept="image/*" capture="environment" id="h_cam" hidden></label>
       <label class="btn ghost">앨범에서 고르기<input type="file" accept="image/*" id="h_pick" hidden></label>
-      ${p.photoHash ? '<button class="btn ghost" id="h_rm" style="color:var(--danger,#c62828)">사진 삭제</button>' : ''}</div>
+      ${p.photoHash ? '<button class="btn ghost" id="h_adj">위치 조정</button><button class="btn ghost" id="h_rm" style="color:var(--danger,#c62828)">사진 삭제</button>' : ''}</div>
     <label class="field"><span>이름 *</span><input id="h_name" value="${esc(p.name)}"></label>
     <label class="field"><span>카테고리</span><select id="h_kind">${f.kinds.map(k => `<option value="${esc(k.id)}" ${p.kind === k.id ? 'selected' : ''}>${esc(k.name)}</option>`).join('')}</select></label>
     <label class="field"><span>국적 (목록에서 고르거나 직접 입력)</span><input id="h_nationality" list="h_nations" value="${esc(p.nationality)}"><datalist id="h_nations">${HG_NATIONS.map(n => `<option value="${esc(n)}">`).join('')}</datalist></label>
@@ -1258,13 +1265,16 @@ function hgDialog(p) {
     el.querySelector('#cancel').onclick = close;
     let photo = null, removePhoto = false;
     const onPhoto = async e => {
-      const file = e.target.files?.[0]; if (!file) return;
-      try {
-        photo = await shrinkPhoto(file); removePhoto = false;
-        el.querySelector('#h_photo').innerHTML = `<div class="avatar"><img src="${URL.createObjectURL(new Blob([photo], { type: 'image/jpeg' }))}" alt=""></div>`;
-      } catch (err) { toast('사진을 읽지 못했어요.'); }
-      e.target.value = '';
+      const file = e.target.files?.[0]; e.target.value = ''; if (!file) return;
+      try { setPhoto(await cropPhoto(file)); } catch (err) { toast('사진을 읽지 못했어요.'); }
     };
+    // 자른 사진(정사각형)을 저장할 사진으로
+    const setPhoto = bytes => {
+      if (!bytes) return;
+      photo = bytes; removePhoto = false;
+      el.querySelector('#h_photo').innerHTML = `<div class="avatar"><img src="${URL.createObjectURL(new Blob([photo], { type: 'image/jpeg' }))}" alt=""></div>`;
+    };
+    el.querySelector('#h_adj')?.addEventListener('click', async () => { try { setPhoto(await recropShown(el)); } catch (err) { toast('사진을 읽지 못했어요.'); } });
     zoomablePhoto(el);
     el.querySelector('#h_cam').onchange = onPhoto;
     el.querySelector('#h_pick').onchange = onPhoto;
@@ -1460,6 +1470,68 @@ function renderStudents() {
 }
 
 // ── 대화상자 ─────────────────────────────────────────────
+/**
+ * 사진 위치 맞추기 (안드로이드 PhotoCropDialog 와 같게): 동그란 틀 안에 얼굴이 오도록 끌고 두 손가락(PC는 휠)으로 크기 조정.
+ * '이대로 자르기'를 누르면 정사각형 1080px JPEG 바이트, 취소하면 null.
+ */
+async function cropPhoto(blob) {
+  const bmp = await createImageBitmap(blob, { imageOrientation: 'from-image' }).catch(() => createImageBitmap(blob));
+  return new Promise(resolve => {
+    const v = document.createElement('div'); v.className = 'cropper';
+    v.innerHTML = `<div class="tip">동그라미 안에 얼굴이 오도록 끌어서 옮기고, 두 손가락으로 크기를 맞추세요</div><div class="area"><canvas></canvas></div>
+      <div class="cbar"><button class="no">취소</button><button class="ok">이대로 자르기</button></div>`;
+    document.body.appendChild(v);
+    const cv = v.querySelector('canvas'), ctx = cv.getContext('2d');
+    let W = 0, H = 0, D = 0, base = 1, zoom = 1, ox = 0, oy = 0;
+    const clamp = () => { const s = base * zoom, mx = (bmp.width * s - D) / 2, my = (bmp.height * s - D) / 2; ox = Math.max(-mx, Math.min(mx, ox)); oy = Math.max(-my, Math.min(my, oy)); };
+    const draw = () => {
+      const r = devicePixelRatio || 1;
+      W = cv.clientWidth; H = cv.clientHeight; cv.width = W * r; cv.height = H * r; ctx.setTransform(r, 0, 0, r, 0, 0);
+      D = Math.min(W, H) * 0.86; base = Math.max(D / bmp.width, D / bmp.height); clamp();
+      const s = base * zoom, w = bmp.width * s, h = bmp.height * s;
+      ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H);
+      ctx.drawImage(bmp, W / 2 + ox - w / 2, H / 2 + oy - h / 2, w, h);
+      ctx.beginPath(); ctx.rect(0, 0, W, H); ctx.arc(W / 2, H / 2, D / 2, 0, Math.PI * 2, true);
+      ctx.fillStyle = 'rgba(0,0,0,.6)'; ctx.fill('evenodd');
+      ctx.beginPath(); ctx.arc(W / 2, H / 2, D / 2, 0, Math.PI * 2); ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.stroke();
+    };
+    const pts = new Map(); let st = null;
+    const dist = () => { const [a, b] = [...pts.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
+    const begin = () => { const p = [...pts.values()]; st = { zoom, ox, oy, d: p.length === 2 ? dist() : 0, px: p[0]?.x, py: p[0]?.y }; };
+    cv.addEventListener('pointerdown', e => { cv.setPointerCapture(e.pointerId); pts.set(e.pointerId, { x: e.clientX, y: e.clientY }); begin(); });
+    cv.addEventListener('pointermove', e => {
+      if (!pts.has(e.pointerId) || !st) return;
+      pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (pts.size === 2 && st.d) zoom = Math.min(6, Math.max(1, st.zoom * dist() / st.d));
+      else if (pts.size === 1) { ox = st.ox + e.clientX - st.px; oy = st.oy + e.clientY - st.py; }
+      draw();
+    });
+    const up = e => { pts.delete(e.pointerId); begin(); };
+    cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+    cv.addEventListener('wheel', e => { e.preventDefault(); zoom = Math.min(6, Math.max(1, zoom * (e.deltaY < 0 ? 1.1 : 1 / 1.1))); draw(); }, { passive: false });
+    const onResize = () => draw();
+    addEventListener('resize', onResize);
+    const done = val => { removeEventListener('resize', onResize); v.remove(); resolve(val); };
+    v.querySelector('.no').onclick = () => done(null);
+    v.querySelector('.ok').onclick = async () => {
+      const s = base * zoom, left = W / 2 + ox - bmp.width * s / 2, top = H / 2 + oy - bmp.height * s / 2;
+      const side = Math.min(bmp.width, bmp.height, D / s);
+      const x = Math.max(0, Math.min(bmp.width - side, (W / 2 - D / 2 - left) / s)), y = Math.max(0, Math.min(bmp.height - side, (H / 2 - D / 2 - top) / s));
+      const out = Math.min(1080, Math.round(side));
+      const oc = document.createElement('canvas'); oc.width = oc.height = out;
+      oc.getContext('2d').drawImage(bmp, x, y, side, side, 0, 0, out, out);
+      const b = await new Promise(r => oc.toBlob(r, 'image/jpeg', 0.9));
+      done(new Uint8Array(await b.arrayBuffer()));
+    };
+    requestAnimationFrame(draw);
+  });
+}
+/** 정보 창의 사진 칸에 지금 보이는 사진(저장된 것)을 다시 자르기 */
+async function recropShown(el) {
+  const img = el.querySelector('.big-av img');
+  if (!img) { toast('사진을 불러오는 중이에요. 잠시 뒤 다시 눌러 주세요.'); return null; }
+  return cropPhoto(await (await fetch(img.src)).blob());
+}
 /** 사진 크게 보기: 두 손가락으로 벌려 확대, 두 번 눌러(더블클릭) 2배/원래대로, 끌어서 이동, 마우스 휠 확대 */
 function photoViewer(url) {
   if (!url) return;
@@ -1583,7 +1655,8 @@ function studentDialog(st) {
   dialog(`<h2>${isNew ? '학생 추가' : '학생 정보'}</h2>
     <div class="row photo-row"><div class="big-av" id="f_photo">${avatar(st)}</div>
       <label class="btn ghost">📷 사진 찍기<input type="file" accept="image/*" capture="environment" id="f_cam" hidden></label>
-      <label class="btn ghost">앨범에서 고르기<input type="file" accept="image/*" id="f_pick" hidden></label></div>
+      <label class="btn ghost">앨범에서 고르기<input type="file" accept="image/*" id="f_pick" hidden></label>
+      ${st.mediaHash && st.mediaType !== 'video' ? '<button class="btn ghost" id="f_adj">위치 조정</button>' : ''}</div>
     <label class="field"><span>한글 성명 *</span><input id="f_nameKo" value="${esc(st.nameKo)}"></label>
     <label class="field"><span>영문 성명</span><input id="f_nameEn" value="${esc(st.nameEn)}"></label>
     <div class="row"><label class="field grow"><span>학교</span><input id="f_school" value="${esc(st.school)}"></label><label class="field" style="width:90px"><span>학년</span><input id="f_grade" value="${esc(st.grade)}"></label></div>
@@ -1598,13 +1671,16 @@ function studentDialog(st) {
     el.querySelector('#cancel').onclick = close;
     let photo = null; // 새로 찍거나 고른 사진 (줄인 JPEG)
     const onPhoto = async e => {
-      const f = e.target.files?.[0]; if (!f) return;
-      try {
-        photo = await shrinkPhoto(f);
-        el.querySelector('#f_photo').innerHTML = `<div class="avatar"><img src="${URL.createObjectURL(new Blob([photo], { type: 'image/jpeg' }))}" alt=""></div>`;
-      } catch (err) { toast('사진을 읽지 못했어요.'); }
-      e.target.value = '';
+      const f = e.target.files?.[0]; e.target.value = ''; if (!f) return;
+      try { setPhoto(await cropPhoto(f)); } catch (err) { toast('사진을 읽지 못했어요.'); }
     };
+    // 자른 사진(정사각형)을 저장할 사진으로
+    const setPhoto = bytes => {
+      if (!bytes) return;
+      photo = bytes;
+      el.querySelector('#f_photo').innerHTML = `<div class="avatar"><img src="${URL.createObjectURL(new Blob([photo], { type: 'image/jpeg' }))}" alt=""></div>`;
+    };
+    el.querySelector('#f_adj')?.addEventListener('click', async () => { try { setPhoto(await recropShown(el)); } catch (err) { toast('사진을 읽지 못했어요.'); } });
     zoomablePhoto(el);
     el.querySelector('#f_cam').onchange = onPhoto;
     el.querySelector('#f_pick').onchange = onPhoto;
