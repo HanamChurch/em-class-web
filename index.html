@@ -169,6 +169,12 @@ table.grid th:first-child, table.grid td:first-child { text-align: left; positio
 .upbar button { border: 0; border-radius: 10px; padding: 6px 12px; font: inherit; font-weight: 700; cursor: pointer; }
 .upbar .go { background: #fff; color: #1565C0; }
 .upbar .x { background: transparent; color: #fff; padding: 6px 8px; }
+.viewer { position: fixed; inset: 0; background: #000; z-index: 50; overflow: hidden; touch-action: none; display: flex; align-items: center; justify-content: center; }
+.viewer img { max-width: 100%; max-height: 100%; object-fit: contain; transform-origin: center; user-select: none; -webkit-user-drag: none; }
+.viewer .x { position: absolute; top: calc(10px + env(safe-area-inset-top)); right: 10px; width: 44px; height: 44px; border-radius: 50%; border: 0; background: rgba(0,0,0,.5); color: #fff; font-size: 22px; }
+.viewer .hint { position: absolute; bottom: calc(16px + env(safe-area-inset-bottom)); left: 0; right: 0; text-align: center; color: rgba(255,255,255,.6); font-size: 13px; }
+.big-av.zoomable { cursor: zoom-in; }
+.big-av .zoom-hint { font-size: 11px; color: var(--muted, #888); text-align: center; margin-top: 2px; }
 .toast { position: fixed; left: 50%; bottom: calc(90px + var(--safe-bottom)); transform: translateX(-50%); background: #263238; color: #fff; padding: 10px 16px; border-radius: 12px; font-size: 14px; z-index: 30; max-width: 90%; }
 .empty { text-align: center; color: var(--sub); padding: 40px 10px; }
 
@@ -225,7 +231,7 @@ table.grid th:first-child, table.grid td:first-child { text-align: left; positio
 
 <script>
 'use strict';
-const APP_VERSION = '1.8.0';
+const APP_VERSION = '1.8.1';
 const SHARED_PATH = 'shared/class-data.json';
 const ADULTS_PATH = 'shared/adults.json'; // 성인 명단 (안드로이드 AdultFile 과 같은 형식)
 const ROSTER_PATH = 'roster.json';
@@ -1259,6 +1265,7 @@ function hgDialog(p) {
       } catch (err) { toast('사진을 읽지 못했어요.'); }
       e.target.value = '';
     };
+    zoomablePhoto(el);
     el.querySelector('#h_cam').onchange = onPhoto;
     el.querySelector('#h_pick').onchange = onPhoto;
     el.querySelector('#h_rm')?.addEventListener('click', () => { photo = null; removePhoto = true; el.querySelector('#h_photo').innerHTML = `<div class="avatar">${esc((p.name || '?').slice(0, 1))}</div>`; });
@@ -1453,6 +1460,56 @@ function renderStudents() {
 }
 
 // ── 대화상자 ─────────────────────────────────────────────
+/** 사진 크게 보기: 두 손가락으로 벌려 확대, 두 번 눌러(더블클릭) 2배/원래대로, 끌어서 이동, 마우스 휠 확대 */
+function photoViewer(url) {
+  if (!url) return;
+  const v = document.createElement('div'); v.className = 'viewer';
+  v.innerHTML = `<img src="${url}" alt=""><button class="x" aria-label="닫기">✕</button><div class="hint">두 손가락으로 벌려 확대 · 두 번 눌러 2배</div>`;
+  document.body.appendChild(v);
+  const img = v.querySelector('img');
+  let scale = 1, x = 0, y = 0, lastTap = 0;
+  const pts = new Map(); let start = null;
+  const apply = () => {
+    if (scale <= 1) { scale = 1; x = 0; y = 0; }
+    const mx = img.clientWidth * (scale - 1) / 2, my = img.clientHeight * (scale - 1) / 2;
+    x = Math.max(-mx, Math.min(mx, x)); y = Math.max(-my, Math.min(my, y));
+    img.style.transform = `translate(${x}px, ${y}px) scale(${scale})`;
+  };
+  const close = () => { v.remove(); document.removeEventListener('keydown', onKey); };
+  const onKey = e => { if (e.key === 'Escape') close(); };
+  document.addEventListener('keydown', onKey);
+  v.querySelector('.x').onclick = close;
+  const dist = () => { const [a, b] = [...pts.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
+  v.addEventListener('pointerdown', e => {
+    if (e.target.closest('.x')) return;
+    v.setPointerCapture(e.pointerId); pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    start = { scale, x, y, d: pts.size === 2 ? dist() : 0, px: e.clientX, py: e.clientY };
+    if (pts.size === 1) { const now = Date.now(); if (now - lastTap < 300) { scale = scale > 1 ? 1 : 2; apply(); lastTap = 0; } else lastTap = now; }
+  });
+  v.addEventListener('pointermove', e => {
+    if (!pts.has(e.pointerId) || !start) return;
+    pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pts.size === 2 && start.d) scale = Math.min(5, Math.max(1, start.scale * dist() / start.d));
+    else if (pts.size === 1 && scale > 1) { x = start.x + e.clientX - start.px; y = start.y + e.clientY - start.py; }
+    apply();
+  });
+  const up = e => { pts.delete(e.pointerId); const p = [...pts.values()][0]; start = p ? { scale, x, y, d: 0, px: p.x, py: p.y } : null; };
+  v.addEventListener('pointerup', up); v.addEventListener('pointercancel', up);
+  v.addEventListener('wheel', e => { e.preventDefault(); scale = Math.min(5, Math.max(1, scale * (e.deltaY < 0 ? 1.15 : 1 / 1.15))); apply(); }, { passive: false });
+}
+/** 정보 창의 큰 사진 칸: 사진이 있으면 눌러서 크게 보기 */
+function zoomablePhoto(el) {
+  const box = el.querySelector('.big-av');
+  const refresh = () => {
+    const img = box.querySelector('img');
+    box.classList.toggle('zoomable', !!img);
+    box.querySelector('.zoom-hint')?.remove();
+    if (img) box.insertAdjacentHTML('beforeend', '<div class="zoom-hint">눌러서 크게</div>');
+  };
+  box.onclick = () => { const img = box.querySelector('img'); if (img) photoViewer(img.src); };
+  new MutationObserver(() => { if (!box.querySelector('.zoom-hint') === !!box.querySelector('img')) refresh(); }).observe(box, { childList: true, subtree: true });
+  refresh();
+}
 function dialog(html, onMount) {
   const back = document.createElement('div'); back.className = 'dlg-back';
   back.innerHTML = `<div class="dlg">${html}</div>`;
@@ -1548,6 +1605,7 @@ function studentDialog(st) {
       } catch (err) { toast('사진을 읽지 못했어요.'); }
       e.target.value = '';
     };
+    zoomablePhoto(el);
     el.querySelector('#f_cam').onchange = onPhoto;
     el.querySelector('#f_pick').onchange = onPhoto;
     el.querySelector('#ok').onclick = async ev => {
