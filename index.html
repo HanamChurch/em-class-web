@@ -238,7 +238,7 @@ table.grid th:first-child, table.grid td:first-child { text-align: left; positio
 
 <script>
 'use strict';
-const APP_VERSION = '1.9.1';
+const APP_VERSION = '1.9.2';
 const SHARED_PATH = 'shared/class-data.json';
 const ADULTS_PATH = 'shared/adults.json'; // 성인 명단 (안드로이드 AdultFile 과 같은 형식)
 const ROSTER_PATH = 'roster.json';
@@ -1229,8 +1229,7 @@ function renderHg() {
     `<button class="chip ${state.hgNation === n ? 'on' : ''}" data-hnation="${esc(n)}">${n === '미입력' ? '❔' : flagOf(n)} ${esc(n)} ${c}</button>`).join('')}</div>`;
   html += `<div class="scroll-x"><button class="chip ${!state.hgKind ? 'on' : ''}" data-hkind="">전체</button>${f.kinds.map(k =>
     `<button class="chip ${state.hgKind === k.id ? 'on' : ''}" data-hkind="${esc(k.id)}">${esc(k.name)}</button>`).join('')}
-    <button class="chip ${state.hgInactive ? 'on' : ''}" data-act="hgInactive">비활성 포함</button></div>
-    <div class="row" style="gap:8px;margin:4px 0 8px"><button class="btn ghost grow" data-act="hgImport">성인 명단에서 가져오기</button><button class="btn ghost grow" data-act="hgBulk">여러 명 한 번에 추가</button></div>`;
+    <button class="chip ${state.hgInactive ? 'on' : ''}" data-act="hgInactive">비활성 포함</button></div>`;
   for (const p of list) {
     const on = came.has(p.uid);
     const sub = [p.nationality && `${flagOf(p.nationality)} ${p.nationality}`, p.phone, !p.active && '비활성'].filter(Boolean).join(' · ');
@@ -1239,7 +1238,7 @@ function renderHg() {
       ${p.phone ? `<a href="tel:${esc(p.phone)}" class="btn ghost" onclick="event.stopPropagation()">📞</a>` : ''}
       <button class="chip ${on ? 'on' : ''}" data-hatt="${esc(p.uid)}">${on ? '✓ 참석' : '참석?'}</button></div>`;
   }
-  if (!list.length) html += `<div class="empty">${!cfg().token ? '오른쪽 위 ☰ 에서 토큰을 넣어 주세요.' : f.people.length ? '해당하는 사람이 없어요.' : "아래 '+ 추가'나 '성인 명단에서 가져오기'로 명단을 만드세요."}</div>`;
+  if (!list.length) html += `<div class="empty">${!cfg().token ? '오른쪽 위 ☰ 에서 토큰을 넣어 주세요.' : f.people.length ? '해당하는 사람이 없어요.' : "아래 '+ 추가'를 눌러 한 명씩, 여러 명 한 번에, 또는 성인 명단에서 가져와 명단을 만드세요."}</div>`;
   html += `<button class="fab" data-act="addHg">+ 추가</button>`;
   $('#main').innerHTML = html; $('#main').classList.add('has-fab');
   $('#dateInput').onchange = e => { if (e.target.value) { state.date = e.target.value; render(); } };
@@ -1250,6 +1249,8 @@ function hgDialog(p) {
   const isNew = !p;
   p = p || normHgPerson({ uid: newUid('h-'), kind: f.kinds[f.kinds.length - 1]?.id || '', nationality: '대한민국' });
   dialog(`<h2>${isNew ? 'HG Adult 추가' : 'HG Adult 정보'}</h2>
+    ${isNew ? `<div class="row" style="gap:8px"><button class="btn ghost grow" id="h_bulk" style="border:1px solid var(--primary);border-radius:10px">👥 여러 명 한 번에</button><button class="btn ghost grow" id="h_import" style="border:1px solid var(--primary);border-radius:10px">📋 성인 명단에서</button></div>
+      <div class="muted" style="margin:6px 0 8px">또는 한 명씩 아래에 입력</div>` : ''}
     <div class="row photo-row"><div class="big-av" id="h_photo">${hgAvatar(p)}</div>
       <label class="btn ghost">📷 사진 찍기<input type="file" accept="image/*" capture="environment" id="h_cam" hidden></label>
       <label class="btn ghost">앨범에서 고르기<input type="file" accept="image/*" id="h_pick" hidden></label>
@@ -1276,6 +1277,8 @@ function hgDialog(p) {
     };
     el.querySelector('#h_adj')?.addEventListener('click', async () => { try { setPhoto(await recropShown(el)); } catch (err) { toast('사진을 읽지 못했어요.'); } });
     zoomablePhoto(el);
+    el.querySelector('#h_bulk')?.addEventListener('click', () => { close(); hgBulkDialog(); });
+    el.querySelector('#h_import')?.addEventListener('click', () => { close(); hgImportDialog(); });
     el.querySelector('#h_cam').onchange = onPhoto;
     el.querySelector('#h_pick').onchange = onPhoto;
     el.querySelector('#h_rm')?.addEventListener('click', () => { photo = null; removePhoto = true; el.querySelector('#h_photo').innerHTML = `<div class="avatar">${esc((p.name || '?').slice(0, 1))}</div>`; });

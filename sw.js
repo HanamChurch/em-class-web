@@ -1,6 +1,6 @@
 // EM CLASS 웹: 화면 파일만 저장해 두고(오프라인에서도 열림), GitHub 데이터는 항상 네트워크로 받는다.
 // index.html 의 APP_VERSION 과 같게 올릴 것.
-const APP_CACHE_VERSION = '1.9.1';
+const APP_CACHE_VERSION = '1.9.2';
 const CACHE = 'emclass-web-' + APP_CACHE_VERSION;
 const FILES = ['./', 'index.html', 'manifest.json', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png'];
 
