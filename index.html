@@ -238,12 +238,14 @@ table.grid th:first-child, table.grid td:first-child { text-align: left; positio
 
 <script>
 'use strict';
-const APP_VERSION = '1.10.0';
+const APP_VERSION = '1.11.0';
 const SHARED_PATH = 'shared/class-data.json';
 const ADULTS_PATH = 'shared/adults.json'; // 성인 명단 (안드로이드 AdultFile 과 같은 형식)
 const ROSTER_PATH = 'roster.json';
 const HG_PATH = 'shared/hg-adult.json'; // HG Adult 명단 (안드로이드 HgFile 과 같은 형식)
-const HG_MEDIA = 'shared/hg-media';    // HG Adult 사진 (기록 저장소)
+const HG_MEDIA = 'shared/hg-media';
+const ADULT_PHOTOS_PATH = 'shared/adult-photos.json'; // 성인 사진 목록 (안드로이드 AdultPhotoFile). 성인 명단과 따로: 예전 앱·웹이 모르는 칸을 지우지 않게
+const ADULT_MEDIA = 'shared/adult-media';           // 성인 사진 파일    // HG Adult 사진 (기록 저장소)
 
 // ── 저장 (이 기기 localStorage) ─────────────────────────────
 const LS = {
@@ -488,6 +490,18 @@ function mergeHg(base, local, remote) {
 }
 const hgContent = f => f && JSON.stringify({ k: f.kinds, p: f.people, t: f.attend, c: f.counts });
 const adultContent = f => f && JSON.stringify({ k: f.kinds, a: f.adults, t: f.attend, c: f.counts || [] });
+// 성인 사진 목록 (uid → 저장소 경로·해시)
+const normAdultPhotos = f => ({
+  format: 1, updatedAt: f?.updatedAt || '', updatedBy: f?.updatedBy || '',
+  list: (f?.list || []).filter(x => x && x.uid).map(x => ({ uid: x.uid, photo: x.photo || '', hash: x.hash || '' })),
+});
+function mergeAdultPhotos(base, local, remote) {
+  const b = base ? normAdultPhotos(base) : normAdultPhotos(null), l = normAdultPhotos(local), r = remote ? normAdultPhotos(remote) : l;
+  const m = arr => new Map(arr.map(x => [x.uid, x]));
+  return { ...l, list: [...merge3(m(b.list), m(l.list), m(r.list)).values()].sort((x, y) => cmp(x.uid, y.uid)) };
+}
+const adultPhotoContent = f => f && JSON.stringify(f.list);
+const adultPhotoOf = uid => (state.adultPhotos?.list || []).find(x => x.uid === uid);
 
 // ── 상태 ────────────────────────────────────────────────
 const state = {
@@ -504,6 +518,7 @@ const state = {
   stuQuery: '', stuAll: false, stuInactive: false, missingOn: false, missing: [],
   sync: { busy: false, msg: LS.get('syncMsg', ''), err: false },
   adults: LS.get('adults', null) ? normAdults(LS.get('adults', null)) : null, // 성인 명단 작업본
+  adultPhotos: LS.get('adultPhotos', null) ? normAdultPhotos(LS.get('adultPhotos', null)) : null, // 성인 사진 목록 작업본
   adultKind: '', adultInactive: false,
   hg: LS.get('hg', null) ? normHg(LS.get('hg', null)) : null, // HG Adult 작업본
   hgKind: '', hgNation: '', hgInactive: false,
@@ -580,6 +595,7 @@ async function syncNow(quiet = false) {
       await syncShared();
       let adultErr = '';
       try { await syncAdults(); } catch (e) { adultErr = ` · 성인 명단 실패: ${e.message}`; }
+      try { await syncAdultPhotos(); } catch (e) { adultErr += ` · 성인 사진 실패: ${e.message}`; }
       try { await syncHg(); } catch (e) { adultErr += ` · HG Adult 실패: ${e.message}`; }
       setSync(false, `저장됨 · ${hm()}${adultErr}`, !!adultErr);
     } catch (e) {
@@ -649,6 +665,45 @@ async function syncAdults() {
     return;
   }
   throw new Error('다른 기기와 동시에 저장하느라 맞추지 못했어요.');
+}
+let adultPhotoSeq = 0;
+function markAdultPhotosDirty() {
+  adultPhotoSeq++;
+  LS.set('adultPhotos', state.adultPhotos);
+  state.dirty = true; LS.set('dirty', true);
+  renderSync();
+  clearTimeout(syncTimer); syncTimer = setTimeout(() => syncNow(true), 2500);
+}
+/** 성인 사진 목록 맞추기 (사진 파일은 저장할 때 바로 올림) */
+async function syncAdultPhotos() {
+  const c = dataCfg();
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const got = await ghGetText(c, ADULT_PHOTOS_PATH);
+    const remote = got ? normAdultPhotos(JSON.parse(got.text)) : null;
+    if (!remote && !state.adultPhotos?.list.length) return; // 아직 아무도 성인 사진을 쓰지 않음
+    const base = LS.get('adultPhotosBase', null);
+    const seq = adultPhotoSeq;
+    const local = state.adultPhotos ? structuredClone(state.adultPhotos) : remote;
+    const merged = mergeAdultPhotos(base, local, remote);
+    merged.updatedAt = nowStamp(); merged.updatedBy = 'web' + (cfg().who ? ':' + cfg().who : '');
+    if (adultPhotoContent(merged) !== adultPhotoContent(remote)) {
+      try { await ghPutText(c, ADULT_PHOTOS_PATH, JSON.stringify(merged, null, 1), `성인 사진 목록 맞춤 (웹${cfg().who ? ' · ' + cfg().who : ''})`, got?.sha); }
+      catch (e) { if (e.status === 409 || e.status === 422) continue; throw e; }
+    }
+    LS.set('adultPhotosBase', merged);
+    if (seq !== adultPhotoSeq) { state.adultPhotos = mergeAdultPhotos(local, state.adultPhotos, merged); clearTimeout(syncTimer); syncTimer = setTimeout(() => syncNow(true), 1500); }
+    else state.adultPhotos = merged;
+    LS.set('adultPhotos', state.adultPhotos);
+    return;
+  }
+  throw new Error('다른 기기와 동시에 저장하느라 맞추지 못했어요.');
+}
+function setAdultPhoto(uid, entry) {
+  const cur = state.adultPhotos || normAdultPhotos(null);
+  const list = cur.list.filter(x => x.uid !== uid);
+  if (entry) list.push(entry);
+  state.adultPhotos = { ...cur, list: list.sort((x, y) => cmp(x.uid, y.uid)) };
+  markAdultPhotosDirty();
 }
 let hgSeq = 0;
 function markHgDirty() {
@@ -781,6 +836,12 @@ function hgAvatar(p) {
   return `<div class="avatar" data-photo="${esc(p.photoHash || '')}">${url ? `<img src="${url}" alt="">` : esc((p.name || '?').slice(0, 1))}</div>`;
 }
 
+/** 성인 사진 (기록 저장소 shared/adult-media) 또는 이름 첫 글자 */
+function adultAvatar(a) {
+  const ph = adultPhotoOf(a.uid);
+  return hgAvatar({ name: a.name, photo: ph?.photo || '', photoHash: ph?.hash || '' });
+}
+
 // ── 아이콘 ──────────────────────────────────────────────
 const ICON = {
   meeting: '<path d="M19 4h-1V2h-2v2H8V2H6v2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2zm0 16H5V9h14v11z"/>',
@@ -897,7 +958,7 @@ function searchHtml() {
   if (ads.length) html += `<h3 class="sec">성인 · ${ads.length}명</h3>`;
   for (const a of ads) {
     const sub = [a.child && `자녀 ${a.child}${a.relation ? ` (${a.relation})` : ''}`, a.phone, !a.active && '비활성'].filter(Boolean).join(' · ');
-    html += `<div class="card row" data-aedit="${esc(a.uid)}" style="opacity:${a.active ? 1 : .5}"><div class="grow">
+    html += `<div class="card row" data-aedit="${esc(a.uid)}" style="opacity:${a.active ? 1 : .5}">${adultAvatar(a)}<div class="grow">
       <div class="name">${esc(a.name)}<small>${esc(kindName.get(a.kind) || '(카테고리 없음)')}</small></div>${sub ? `<div class="muted">${esc(sub)}</div>` : ''}</div>
       ${a.phone ? `<a href="tel:${esc(a.phone)}" class="btn ghost" onclick="event.stopPropagation()">📞</a>` : ''}</div>`;
   }
@@ -1143,7 +1204,7 @@ function renderAdults() {
   for (const a of list) {
     const on = came.has(a.uid);
     const sub = [a.child && `자녀 ${a.child}${a.relation ? ` (${a.relation})` : ''}`, a.phone, !a.active && '비활성'].filter(Boolean).join(' · ');
-    html += `<div class="card row" data-aedit="${esc(a.uid)}" style="opacity:${a.active ? 1 : .5}"><div class="grow">
+    html += `<div class="card row" data-aedit="${esc(a.uid)}" style="opacity:${a.active ? 1 : .5}">${adultAvatar(a)}<div class="grow">
       <div class="name">${esc(a.name)}<small>${esc(kindName.get(a.kind) || '(카테고리 없음)')}</small></div>${sub ? `<div class="muted">${esc(sub)}</div>` : ''}</div>
       ${a.phone ? `<a href="tel:${esc(a.phone)}" class="btn ghost" onclick="event.stopPropagation()">📞</a>` : ''}
       <button class="chip ${on ? 'on' : ''}" data-aatt="${esc(a.uid)}">${on ? '✓ 참석' : '참석?'}</button></div>`;
@@ -1158,7 +1219,12 @@ function adultDialog(a) {
   const isNew = !a;
   a = a || { uid: newUid('a-'), name: '', kind: f.kinds[0]?.id || '', phone: '', child: '', relation: '', active: true };
   const names = [...new Set(students().filter(s => s.active !== false).map(displayName))].sort();
+  const ph = adultPhotoOf(a.uid);
   dialog(`<h2>${isNew ? '성인 추가' : '성인 정보'}</h2>
+    <div class="row photo-row"><div class="big-av" id="a_photo">${adultAvatar(a)}</div>
+      <label class="btn ghost">📷 사진 찍기<input type="file" accept="image/*" capture="environment" id="a_cam" hidden></label>
+      <label class="btn ghost">앨범에서 고르기<input type="file" accept="image/*" id="a_pick" hidden></label>
+      ${ph?.hash ? '<button class="btn ghost" id="a_adj">위치 조정</button><button class="btn ghost" id="a_rm" style="color:var(--danger,#c62828)">사진 삭제</button>' : ''}</div>
     <label class="field"><span>성명 *</span><input id="a_name" value="${esc(a.name)}"></label>
     <label class="field"><span>카테고리</span><select id="a_kind">${f.kinds.map(k => `<option value="${esc(k.id)}" ${a.kind === k.id ? 'selected' : ''}>${esc(k.name)}</option>`).join('')}</select></label>
     <label class="field"><span>폰번호</span><input id="a_phone" type="tel" value="${esc(a.phone)}"></label>
@@ -1172,18 +1238,47 @@ function adultDialog(a) {
     const showChild = () => { el.querySelector('#a_childBox').classList.toggle('hidden', !f.kinds.find(k => k.id === kindSel.value)?.withChild); };
     kindSel.onchange = showChild; showChild();
     el.querySelector('#cancel').onclick = close;
+    // 사진: 찍거나 고르면 동그란 틀로 잘라서 (HG Adult 와 같게)
+    let photo = null, removePhoto = false;
+    const setPhoto = bytes => {
+      if (!bytes) return;
+      photo = bytes; removePhoto = false;
+      el.querySelector('#a_photo').innerHTML = `<div class="avatar"><img src="${URL.createObjectURL(new Blob([photo], { type: 'image/jpeg' }))}" alt=""></div>`;
+    };
+    const onPhoto = async e => {
+      const file = e.target.files?.[0]; e.target.value = ''; if (!file) return;
+      try { setPhoto(await cropPhoto(file)); } catch (err) { toast('사진을 읽지 못했어요.'); }
+    };
+    el.querySelector('#a_cam').onchange = onPhoto;
+    el.querySelector('#a_pick').onchange = onPhoto;
+    el.querySelector('#a_adj')?.addEventListener('click', async () => { try { setPhoto(await recropShown(el)); } catch (err) { toast('사진을 읽지 못했어요.'); } });
+    el.querySelector('#a_rm')?.addEventListener('click', () => { photo = null; removePhoto = true; el.querySelector('#a_photo').innerHTML = `<div class="avatar">${esc((a.name || '?').slice(0, 1))}</div>`; });
+    zoomablePhoto(el);
     el.querySelector('#del')?.addEventListener('click', () => {
-      if (!confirm(`${a.name} 님과 참석 기록을 모두 지울까요? 기록을 남기려면 '활동 중'을 끄세요.`)) return;
+      if (!confirm(`${a.name} 님과 참석 기록·사진을 모두 지울까요? 기록을 남기려면 '활동 중'을 끄세요.`)) return;
       const cur = state.adults || normAdults(null);
       state.adults = { ...cur, adults: cur.adults.filter(x => x.uid !== a.uid), attend: cur.attend.filter(x => x.a !== a.uid) };
+      if (adultPhotoOf(a.uid)) setAdultPhoto(a.uid, null);
       markAdultsDirty(); render(); close();
     });
-    el.querySelector('#ok').onclick = () => {
+    el.querySelector('#ok').onclick = async ev => {
       const v = k => el.querySelector('#a_' + k).value.trim();
       const withChild = !!f.kinds.find(k => k.id === kindSel.value)?.withChild;
       const rec = normAdult({ ...a, name: v('name'), kind: kindSel.value, phone: v('phone'), child: withChild ? v('child') : '', relation: withChild ? v('relation') : '',
         active: isNew ? true : el.querySelector('#a_active').checked });
       if (!rec.name) { toast('성명을 넣어 주세요.'); return; }
+      if (photo) {
+        if (!cfg().token) { toast('사진을 올리려면 먼저 토큰을 넣어 주세요.'); return; }
+        ev.target.disabled = true; ev.target.textContent = '사진 올리는 중…';
+        try {
+          const path = `${ADULT_MEDIA}/${rec.uid}.jpg`;
+          await ghPutBytes(dataCfg(), path, photo, `성인 사진: ${rec.name} (EM CLASS 웹)`);
+          const hash = await sha256Hex(photo);
+          await idbPut(hash, new Blob([photo], { type: 'image/jpeg' })).catch(() => {});
+          photoUrls.set(hash, URL.createObjectURL(new Blob([photo], { type: 'image/jpeg' })));
+          setAdultPhoto(rec.uid, { uid: rec.uid, photo: path, hash });
+        } catch (e) { toast(e.message); ev.target.disabled = false; ev.target.textContent = '저장'; return; }
+      } else if (removePhoto) setAdultPhoto(rec.uid, null);
       const cur = state.adults || normAdults(null);
       const i = cur.adults.findIndex(x => x.uid === rec.uid);
       const list = [...cur.adults]; if (i >= 0) list[i] = rec; else list.push(rec);
