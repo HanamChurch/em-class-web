@@ -238,7 +238,7 @@ table.grid th:first-child, table.grid td:first-child { text-align: left; positio
 
 <script>
 'use strict';
-const APP_VERSION = '1.9.2';
+const APP_VERSION = '1.10.0';
 const SHARED_PATH = 'shared/class-data.json';
 const ADULTS_PATH = 'shared/adults.json'; // 성인 명단 (안드로이드 AdultFile 과 같은 형식)
 const ROSTER_PATH = 'roster.json';
@@ -450,7 +450,18 @@ function mergeAdults(base, local, remote) {
   return { ...l, kinds, adults, attend, counts };
 }
 // ── HG Adult (shared/hg-adult.json, 안드로이드 HgMerge 와 같은 규칙) ──
-const HG_KINDS = [{ id: 'HG_PASTOR', name: '교역자' }, { id: 'HG_STAFF', name: 'STAFF' }, { id: 'HG_BAND', name: '밴드' }, { id: 'HG_MEMBER', name: '일반성도' }];
+const HG_KINDS = [{ id: 'HG_PASTOR', name: '교역자' }, { id: 'HG_STAFF', name: 'STAFF' }, { id: 'HG_BAND', name: '밴드' },
+  { id: 'HG_BAND_PIANO', name: '피아노', parent: 'HG_BAND' }, { id: 'HG_BAND_DRUM', name: '드럼', parent: 'HG_BAND' },
+  { id: 'HG_BAND_GUITAR', name: '기타', parent: 'HG_BAND' }, { id: 'HG_MEMBER', name: '일반성도' }];
+// 하위 카테고리 (앱 v1.19.0 / 웹 1.10.0, 밴드 > 피아노 등 한 단계). 안드로이드 HgKinds 와 같게. 상위 인원·필터는 하위 포함
+const hgIsChild = (kinds, k) => !!k.parent && k.parent !== k.id && kinds.some(x => x.id === k.parent && !x.parent);
+const hgTops = kinds => kinds.filter(k => !hgIsChild(kinds, k));
+const hgChildren = (kinds, id) => kinds.filter(k => k.parent === id && hgIsChild(kinds, k));
+const hgOrdered = kinds => hgTops(kinds).flatMap(t => [t, ...hgChildren(kinds, t.id)]);
+const hgFamily = (kinds, id) => new Set([id, ...hgChildren(kinds, id).map(k => k.id)]);
+const hgLabel = (kinds, id) => { const k = kinds.find(x => x.id === id); if (!k) return null; return hgIsChild(kinds, k) ? `${kinds.find(x => x.id === k.parent).name} · ${k.name}` : k.name; };
+const hgSummary = kinds => hgTops(kinds).map(t => { const c = hgChildren(kinds, t.id); return c.length ? `${t.name}(${c.map(x => x.name).join('·')})` : t.name; }).join(' · ');
+const hgOptions = (kinds, sel) => hgOrdered(kinds).map(k => `<option value="${esc(k.id)}" ${sel(k) ? 'selected' : ''}>${hgIsChild(kinds, k) ? '\u3000└ ' : ''}${esc(k.name)}</option>`).join('');
 // 안드로이드 HgNationalities 와 같게
 const HG_NATIONS = ['대한민국', '미국', '캐나다', '영국', '호주', '뉴질랜드', '필리핀', '중국', '일본', '베트남', '인도네시아', '태국', '인도', '몽골', '러시아', '나이지리아', '가나', '남아프리카공화국', '브라질', '멕시코'];
 const HG_FLAGS = ['🇰🇷', '🇺🇸', '🇨🇦', '🇬🇧', '🇦🇺', '🇳🇿', '🇵🇭', '🇨🇳', '🇯🇵', '🇻🇳', '🇮🇩', '🇹🇭', '🇮🇳', '🇲🇳', '🇷🇺', '🇳🇬', '🇬🇭', '🇿🇦', '🇧🇷', '🇲🇽'];
@@ -459,7 +470,7 @@ const normHgPerson = p => ({ uid: p.uid, name: p.name || '', kind: p.kind || '',
 function normHg(f) {
   return {
     format: 1, updatedAt: f?.updatedAt || '', updatedBy: f?.updatedBy || '',
-    kinds: (f?.kinds ?? HG_KINDS).map(k => ({ id: k.id, name: k.name || '', withChild: !!k.withChild })),
+    kinds: (f?.kinds ?? HG_KINDS).map(k => ({ id: k.id, name: k.name || '', withChild: !!k.withChild, ...(k.parent ? { parent: k.parent } : {}) })), // parent 는 지우지 않게
     people: (f?.people || []).map(normHgPerson),
     attend: (f?.attend || []).map(normAttend),
     counts: (f?.counts || []).map(normCount).filter(x => x.n > 0),
@@ -870,7 +881,7 @@ function searchHtml() {
   const ads = f.adults.filter(a => state.searchInactive || a.active).filter(a => matchesQuery(q, a.name, a.child, a.phone))
     .sort((a, b) => (!a.active) - (!b.active) || cmp(a.name, b.name));
   const hgf = state.hg || normHg(null);
-  const hgKindName = new Map(hgf.kinds.map(k => [k.id, k.name]));
+  const hgKindName = new Map(hgf.kinds.map(k => [k.id, hgLabel(hgf.kinds, k.id)]));
   const hgs = hgf.people.filter(p => state.searchInactive || p.active).filter(p => matchesQuery(q, p.name, p.phone, p.nationality, p.memo))
     .sort((a, b) => (!a.active) - (!b.active) || cmp(a.name, b.name));
   if (!stus.length && !ads.length && !hgs.length) return html + `<div class="empty">'${esc(q.trim())}'에 맞는 사람이 없어요.</div></div>`;
@@ -919,7 +930,7 @@ function attendanceCount(d) {
   const extra = (f.counts || []).filter(x => x.d === d).reduce((t, x) => t + x.n, 0); // 명단에 없는 어른
   // HG Adult: 성인 명단에서 가져온 분(from)이 양쪽에 참석했으면 '전체'에서 한 번만
   const h = state.hg || normHg(null);
-  const hk = new Map(h.kinds.map(k => [k.id, k.name])), horder = h.kinds.map(k => k.id);
+  const hk = new Map(h.kinds.map(k => [k.id, hgLabel(h.kinds, k.id)])), horder = hgOrdered(h.kinds).map(k => k.id);
   const hb = new Map(h.people.map(p => [p.uid, p]));
   const hi = p => { const i = horder.indexOf(p.kind); return i < 0 ? 999 : i; };
   const hgPeople = [...new Set(h.attend.filter(x => x.d === d && hb.has(x.a)).map(x => x.a))].map(u => hb.get(u)).sort((a, b) => hi(a) - hi(b) || cmp(a.name, b.name));
@@ -932,7 +943,9 @@ function attendanceCount(d) {
   // 카테고리별 = 명단에서 참석한 사람 + 명단에 없는 인원 (카테고리 없이 넣은 인원은 '미지정')
   const byKind = (kinds, people, counts) => { const ids = new Set(kinds.map(k => k.id)); const other = people.filter(p => !ids.has(p.kind)).length;
     const un = counts.filter(c => !ids.has(c.k)).reduce((t, c) => t + c.n, 0);
-    return [...kinds.map(k => [k.name, people.filter(p => p.kind === k.id).length + counts.filter(c => c.k === k.id).reduce((t, c) => t + c.n, 0)]),
+    const n = fam => people.filter(p => fam.has(p.kind)).length + counts.filter(c => fam.has(c.k)).reduce((t, c) => t + c.n, 0);
+    // 상위 카테고리는 하위 인원 포함, 하위가 있으면 세 번째 칸에 [이름, 인원] 목록
+    return [...hgTops(kinds).map(k => { const subs = hgChildren(kinds, k.id); return subs.length ? [k.name, n(hgFamily(kinds, k.id)), subs.map(c => [c.name, n(new Set([c.id]))])] : [k.name, n(hgFamily(kinds, k.id))]; }),
       ...(other ? [['카테고리 없음', other]] : []), ...(un ? [['미지정', un]] : [])]; };
   const adultPeople = [...came].map(u => ab.get(u));
   // 전체 = HG Kids + HG Adult (두 예배에 모두 온 분은 예배마다 한 번씩)
@@ -940,7 +953,7 @@ function attendanceCount(d) {
     adultKinds: byKind(f.kinds, adultPeople, (f.counts || []).filter(x => x.d === d)), hgKinds: byKind(h.kinds, hgPeople, h.counts.filter(x => x.d === d)) };
 }
 
-const lines = arr => `<div class="att-lines">${arr.map(([k, c]) => `<i>${esc(k)} <b>${c}</b></i>`).join(' · ')}</div>`;
+const lines = arr => `<div class="att-lines">${arr.map(([k, c, subs]) => `<i>${esc(k)} <b>${c}</b>${subs ? ` (${subs.map(([sk, sc]) => `${esc(sk)} <b>${sc}</b>`).join(' · ')})` : ''}</i>`).join(' · ')}</div>`;
 function attendanceHtml() {
   const d = state.attDate;
   const ready = !!state.shared;
@@ -982,7 +995,7 @@ function classesHtml(counts) {
     <span><div class="nm">성인</div><div class="en">Adults · 교역자 · 교사 · 학부모 · 기타</div></span><span class="n">${state.adults ? adultN + '명' : ''}</span></button>`;
   const hgN = (state.hg?.people || []).filter(p => p.active).length;
   html += `<div class="hg-sec">HG Adult</div><button class="class-btn" style="--c:#C9A7FF" data-pick="HG"><span class="dot"></span>
-    <span><div class="nm">HG Adult</div><div class="en">교역자 · STAFF · 밴드 · 일반성도 · 국적</div></span><span class="n">${state.hg ? hgN + '명' : ''}</span></button>`;
+    <span><div class="nm">HG Adult</div><div class="en">교역자 · STAFF · 밴드(피아노·드럼·기타) · 일반성도 · 국적</div></span><span class="n">${state.hg ? hgN + '명' : ''}</span></button>`;
   return html;
 }
 
@@ -1212,23 +1225,25 @@ function hgNationOf(p) { return p.nationality.trim() || '미입력'; }
 function renderHg() {
   const f = state.hg || normHg(null);
   const d = state.date;
-  const kindName = new Map(f.kinds.map(k => [k.id, k.name]));
-  const order = id => { const i = f.kinds.findIndex(k => k.id === id); return i < 0 ? 99 : i; };
+  const ok = hgOrdered(f.kinds); // 하위 카테고리는 상위 바로 뒤에
+  const kindName = new Map(f.kinds.map(k => [k.id, hgLabel(f.kinds, k.id)]));
+  const order = id => { const i = ok.findIndex(k => k.id === id); return i < 0 ? 99 : i; };
+  const fam = state.hgKind ? hgFamily(f.kinds, state.hgKind) : null; // 상위를 고르면 하위도
   const came = new Set(f.attend.filter(x => x.d === d).map(x => x.a));
   const extra = f.counts.filter(x => x.d === d).reduce((t, x) => t + x.n, 0);
   const active = f.people.filter(p => p.active);
   const nations = [...active.reduce((m, p) => m.set(hgNationOf(p), (m.get(hgNationOf(p)) || 0) + 1), new Map())].sort((a, b) => b[1] - a[1]);
-  const list = f.people.filter(p => state.hgInactive || p.active).filter(p => !state.hgKind || p.kind === state.hgKind)
+  const list = f.people.filter(p => state.hgInactive || p.active).filter(p => !fam || fam.has(p.kind))
     .filter(p => !state.hgNation || hgNationOf(p) === state.hgNation)
     .sort((a, b) => order(a.kind) - order(b.kind) || cmp(a.name, b.name));
-  $('#hdr').innerHTML = header('HG Adult', f.kinds.map(k => k.name).join(' · '),
+  $('#hdr').innerHTML = header('HG Adult', hgSummary(f.kinds),
     `<div class="datebar"><button data-act="prevWeek">‹</button><div class="lbl">${fmtMD(d)}<input type="date" id="dateInput" value="${d}"></div><button data-act="nextWeek">›</button></div>
      <div class="stats"><div class="stat"><b>${f.people.filter(p => came.has(p.uid)).length + extra}</b><span>참석</span></div><div class="stat"><b>${active.length}</b><span>전체</span></div></div>`);
-  let html = extraCardHtml('명단에 없는 인원', 'h', f.kinds, f.counts.filter(x => x.d === d));
+  let html = extraCardHtml('명단에 없는 인원', 'h', ok.map(k => ({ ...k, name: kindName.get(k.id) })), f.counts.filter(x => x.d === d));
   if (nations.length) html += `<div class="muted" style="margin:4px 4px 0">국적</div><div class="scroll-x">${nations.map(([n, c]) =>
     `<button class="chip ${state.hgNation === n ? 'on' : ''}" data-hnation="${esc(n)}">${n === '미입력' ? '❔' : flagOf(n)} ${esc(n)} ${c}</button>`).join('')}</div>`;
-  html += `<div class="scroll-x"><button class="chip ${!state.hgKind ? 'on' : ''}" data-hkind="">전체</button>${f.kinds.map(k =>
-    `<button class="chip ${state.hgKind === k.id ? 'on' : ''}" data-hkind="${esc(k.id)}">${esc(k.name)}</button>`).join('')}
+  html += `<div class="scroll-x"><button class="chip ${!state.hgKind ? 'on' : ''}" data-hkind="">전체</button>${ok.map(k =>
+    `<button class="chip ${state.hgKind === k.id ? 'on' : ''}" data-hkind="${esc(k.id)}">${esc(kindName.get(k.id))}</button>`).join('')}
     <button class="chip ${state.hgInactive ? 'on' : ''}" data-act="hgInactive">비활성 포함</button></div>`;
   for (const p of list) {
     const on = came.has(p.uid);
@@ -1247,7 +1262,7 @@ function hgUpdate(fn) { state.hg = fn(state.hg || normHg(null)); markHgDirty(); 
 function hgDialog(p) {
   const f = state.hg || normHg(null);
   const isNew = !p;
-  p = p || normHgPerson({ uid: newUid('h-'), kind: f.kinds[f.kinds.length - 1]?.id || '', nationality: '대한민국' });
+  p = p || normHgPerson({ uid: newUid('h-'), kind: hgOrdered(f.kinds).at(-1)?.id || '', nationality: '대한민국' });
   dialog(`<h2>${isNew ? 'HG Adult 추가' : 'HG Adult 정보'}</h2>
     ${isNew ? `<div class="row" style="gap:8px"><button class="btn ghost grow" id="h_bulk" style="border:1px solid var(--primary);border-radius:10px">👥 여러 명 한 번에</button><button class="btn ghost grow" id="h_import" style="border:1px solid var(--primary);border-radius:10px">📋 성인 명단에서</button></div>
       <div class="muted" style="margin:6px 0 8px">또는 한 명씩 아래에 입력</div>` : ''}
@@ -1256,7 +1271,7 @@ function hgDialog(p) {
       <label class="btn ghost">앨범에서 고르기<input type="file" accept="image/*" id="h_pick" hidden></label>
       ${p.photoHash ? '<button class="btn ghost" id="h_adj">위치 조정</button><button class="btn ghost" id="h_rm" style="color:var(--danger,#c62828)">사진 삭제</button>' : ''}</div>
     <label class="field"><span>이름 *</span><input id="h_name" value="${esc(p.name)}"></label>
-    <label class="field"><span>카테고리</span><select id="h_kind">${f.kinds.map(k => `<option value="${esc(k.id)}" ${p.kind === k.id ? 'selected' : ''}>${esc(k.name)}</option>`).join('')}</select></label>
+    <label class="field"><span>카테고리</span><select id="h_kind">${hgOptions(f.kinds, k => p.kind === k.id)}</select></label>
     <label class="field"><span>국적 (목록에서 고르거나 직접 입력)</span><input id="h_nationality" list="h_nations" value="${esc(p.nationality)}"><datalist id="h_nations">${HG_NATIONS.map(n => `<option value="${esc(n)}">`).join('')}</datalist></label>
     <label class="field"><span>연락처</span><input id="h_phone" type="tel" value="${esc(p.phone)}"></label>
     <label class="field"><span>메모</span><input id="h_memo" value="${esc(p.memo)}"></label>
@@ -1313,7 +1328,7 @@ function hgBulkDialog() {
   dialog(`<h2>여러 명 한 번에 추가</h2>
     <label class="field"><span>이름 (한 줄에 한 명, 또는 쉼표로)</span><textarea id="hb_names" rows="7" placeholder="홍길동&#10;김철수&#10;…" style="width:100%;font:inherit;padding:10px;border:1px solid #C5C9D6;border-radius:10px"></textarea></label>
     <div class="muted" id="hb_n">0명 · 이미 있는 이름은 건너뛰어요</div>
-    <label class="field"><span>카테고리</span><select id="hb_kind">${f.kinds.map((k, i) => `<option value="${esc(k.id)}" ${i === f.kinds.length - 1 ? 'selected' : ''}>${esc(k.name)}</option>`).join('')}</select></label>
+    <label class="field"><span>카테고리</span><select id="hb_kind">${hgOptions(f.kinds, k => k.id === hgOrdered(f.kinds).at(-1)?.id)}</select></label>
     <label class="field"><span>국적 (모두 같게, 나중에 바꿀 수 있어요)</span><input id="hb_nat" list="hb_nations" value="대한민국"><datalist id="hb_nations">${HG_NATIONS.map(n => `<option value="${esc(n)}">`).join('')}</datalist></label>
     <div class="btns"><button class="btn ghost" id="cancel">취소</button><button class="btn primary" id="ok">추가</button></div>`, (el, close) => {
     const ta = el.querySelector('#hb_names');
@@ -1342,7 +1357,7 @@ function hgImportDialog() {
   dialog(`<h2>성인 명단에서 가져오기</h2>
     <div class="row"><span class="grow muted" id="hi_n">0명 골랐어요</span><button class="btn ghost" id="hi_all">모두 고르기</button></div>
     <div style="max-height:40vh;overflow:auto;margin:6px 0">${cand.map(x => `<label class="toggle" style="justify-content:flex-start;gap:10px"><input type="checkbox" value="${esc(x.uid)}" style="width:20px;height:20px"><span><b>${esc(x.name)}</b> <small class="muted">${esc(akind.get(x.kind) || '')}</small></span></label>`).join('')}</div>
-    <label class="field"><span>HG Adult 카테고리</span><select id="hi_kind"><option value="">자동 (교역자는 교역자, 나머지는 일반성도)</option>${f.kinds.map(k => `<option value="${esc(k.id)}">${esc(k.name)}</option>`).join('')}</select></label>
+    <label class="field"><span>HG Adult 카테고리</span><select id="hi_kind"><option value="">자동 (교역자는 교역자, 나머지는 일반성도)</option>${hgOptions(f.kinds, () => false)}</select></label>
     <label class="field"><span>국적 (모두 같게, 나중에 바꿀 수 있어요)</span><input id="hi_nat" list="hi_nations" value="대한민국"><datalist id="hi_nations">${HG_NATIONS.map(n => `<option value="${esc(n)}">`).join('')}</datalist></label>
     <div class="btns"><button class="btn ghost" id="cancel">취소</button><button class="btn primary" id="ok">가져오기</button></div>`, (el, close) => {
     const boxes = [...el.querySelectorAll('input[type=checkbox]')];
