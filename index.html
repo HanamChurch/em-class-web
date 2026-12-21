@@ -238,7 +238,7 @@ table.grid th:first-child, table.grid td:first-child { text-align: left; positio
 
 <script>
 'use strict';
-const APP_VERSION = '1.11.0';
+const APP_VERSION = '1.12.0';
 const SHARED_PATH = 'shared/class-data.json';
 const ADULTS_PATH = 'shared/adults.json'; // 성인 명단 (안드로이드 AdultFile 과 같은 형식)
 const ROSTER_PATH = 'roster.json';
@@ -1224,6 +1224,7 @@ function adultDialog(a) {
     <div class="row photo-row"><div class="big-av" id="a_photo">${adultAvatar(a)}</div>
       <label class="btn ghost">📷 사진 찍기<input type="file" accept="image/*" capture="environment" id="a_cam" hidden></label>
       <label class="btn ghost">앨범에서 고르기<input type="file" accept="image/*" id="a_pick" hidden></label>
+      <label class="btn ghost" title="안드로이드: 갤러리 앱·파일에서 고르기">📁 갤러리·파일에서<input type="file" id="a_file" hidden></label>
       ${ph?.hash ? '<button class="btn ghost" id="a_adj">위치 조정</button><button class="btn ghost" id="a_rm" style="color:var(--danger,#c62828)">사진 삭제</button>' : ''}</div>
     <label class="field"><span>성명 *</span><input id="a_name" value="${esc(a.name)}"></label>
     <label class="field"><span>카테고리</span><select id="a_kind">${f.kinds.map(k => `<option value="${esc(k.id)}" ${a.kind === k.id ? 'selected' : ''}>${esc(k.name)}</option>`).join('')}</select></label>
@@ -1251,6 +1252,7 @@ function adultDialog(a) {
     };
     el.querySelector('#a_cam').onchange = onPhoto;
     el.querySelector('#a_pick').onchange = onPhoto;
+    el.querySelector('#a_file').onchange = onPhoto; // 고르는 창을 따로 열어 폰 갤러리 앱이 보이는 그대로
     el.querySelector('#a_adj')?.addEventListener('click', async () => { try { setPhoto(await recropShown(el)); } catch (err) { toast('사진을 읽지 못했어요.'); } });
     el.querySelector('#a_rm')?.addEventListener('click', () => { photo = null; removePhoto = true; el.querySelector('#a_photo').innerHTML = `<div class="avatar">${esc((a.name || '?').slice(0, 1))}</div>`; });
     zoomablePhoto(el);
@@ -1364,6 +1366,7 @@ function hgDialog(p) {
     <div class="row photo-row"><div class="big-av" id="h_photo">${hgAvatar(p)}</div>
       <label class="btn ghost">📷 사진 찍기<input type="file" accept="image/*" capture="environment" id="h_cam" hidden></label>
       <label class="btn ghost">앨범에서 고르기<input type="file" accept="image/*" id="h_pick" hidden></label>
+      <label class="btn ghost" title="안드로이드: 갤러리 앱·파일에서 고르기">📁 갤러리·파일에서<input type="file" id="h_file" hidden></label>
       ${p.photoHash ? '<button class="btn ghost" id="h_adj">위치 조정</button><button class="btn ghost" id="h_rm" style="color:var(--danger,#c62828)">사진 삭제</button>' : ''}</div>
     <label class="field"><span>이름 *</span><input id="h_name" value="${esc(p.name)}"></label>
     <label class="field"><span>카테고리</span><select id="h_kind">${hgOptions(f.kinds, k => p.kind === k.id)}</select></label>
@@ -1391,6 +1394,7 @@ function hgDialog(p) {
     el.querySelector('#h_import')?.addEventListener('click', () => { close(); hgImportDialog(); });
     el.querySelector('#h_cam').onchange = onPhoto;
     el.querySelector('#h_pick').onchange = onPhoto;
+    el.querySelector('#h_file').onchange = onPhoto; // 고르는 창을 따로 열어 폰 갤러리 앱이 보이는 그대로
     el.querySelector('#h_rm')?.addEventListener('click', () => { photo = null; removePhoto = true; el.querySelector('#h_photo').innerHTML = `<div class="avatar">${esc((p.name || '?').slice(0, 1))}</div>`; });
     el.querySelector('#del')?.addEventListener('click', () => {
       if (!confirm(`${p.name} 님과 참석 기록을 모두 지울까요? 기록을 남기려면 '활동 중'을 끄세요.`)) return;
@@ -1793,6 +1797,7 @@ function studentDialog(st) {
     <div class="row photo-row"><div class="big-av" id="f_photo">${avatar(st)}</div>
       <label class="btn ghost">📷 사진 찍기<input type="file" accept="image/*" capture="environment" id="f_cam" hidden></label>
       <label class="btn ghost">앨범에서 고르기<input type="file" accept="image/*" id="f_pick" hidden></label>
+      <label class="btn ghost" title="안드로이드: 갤러리 앱·파일에서 고르기">📁 갤러리·파일에서<input type="file" id="f_file" hidden></label>
       ${st.mediaHash && st.mediaType !== 'video' ? '<button class="btn ghost" id="f_adj">위치 조정</button>' : ''}</div>
     <label class="field"><span>한글 성명 *</span><input id="f_nameKo" value="${esc(st.nameKo)}"></label>
     <label class="field"><span>영문 성명</span><input id="f_nameEn" value="${esc(st.nameEn)}"></label>
@@ -1821,6 +1826,7 @@ function studentDialog(st) {
     zoomablePhoto(el);
     el.querySelector('#f_cam').onchange = onPhoto;
     el.querySelector('#f_pick').onchange = onPhoto;
+    el.querySelector('#f_file').onchange = onPhoto; // 고르는 창을 따로 열어 폰 갤러리 앱이 보이는 그대로
     el.querySelector('#ok').onclick = async ev => {
       const val = k => el.querySelector('#f_' + k).value.trim();
       const rec = { ...st, nameKo: val('nameKo'), nameEn: val('nameEn'), school: val('school'), grade: val('grade'), birthDate: val('birthDate'), classOverride: val('classOverride'), phone: val('phone'), memo: val('memo') };
