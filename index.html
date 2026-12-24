@@ -101,6 +101,7 @@ nav button.on svg { background: var(--primary-soft); border-radius: 12px; paddin
 .grow { flex: 1; min-width: 0; }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .chip { border: 1px solid #C5C9D6; border-radius: 9px; padding: 6px 11px; font-size: 13.5px; background: #fff; white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.allsel { border: 1px solid #C5C9D6; border-radius: 9px; padding: 7px 8px; font-size: 14px; background: #fff; color: inherit; font-family: inherit; }
 .chip.on { background: var(--primary-soft); border-color: var(--primary); color: var(--primary); font-weight: 600; }
 .chip.text { white-space: nowrap; max-width: 240px; }
 .scroll-x { display: flex; gap: 6px; overflow-x: auto; padding: 2px 0 6px; }
@@ -238,7 +239,7 @@ table.grid th:first-child, table.grid td:first-child { text-align: left; positio
 
 <script>
 'use strict';
-const APP_VERSION = '1.12.0';
+const APP_VERSION = '1.13.0';
 const SHARED_PATH = 'shared/class-data.json';
 const ADULTS_PATH = 'shared/adults.json'; // 성인 명단 (안드로이드 AdultFile 과 같은 형식)
 const ROSTER_PATH = 'roster.json';
@@ -502,6 +503,22 @@ function mergeAdultPhotos(base, local, remote) {
 }
 const adultPhotoContent = f => f && JSON.stringify(f.list);
 const adultPhotoOf = uid => (state.adultPhotos?.list || []).find(x => x.uid === uid);
+// HG Adult 겸직 (안드로이드 HgRolesFile, v1.22.0): 밴드 + 교역자처럼 다른 카테고리도 맡을 때. hg-adult.json 과 따로 (예전 앱·웹이 모르는 칸을 지우지 않게)
+const HG_ROLES_PATH = 'shared/hg-roles.json';
+const normHgRoles = f => ({
+  format: 1, updatedAt: f?.updatedAt || '', updatedBy: f?.updatedBy || '',
+  list: (f?.list || []).filter(x => x && x.uid).map(x => ({ uid: x.uid, kinds: (x.kinds || []).filter(Boolean) })),
+});
+function mergeHgRoles(base, local, remote) {
+  const b = normHgRoles(base), l = normHgRoles(local), r = remote ? normHgRoles(remote) : l;
+  const m = arr => new Map(arr.map(x => [x.uid, x]));
+  return { ...l, list: [...merge3(m(b.list), m(l.list), m(r.list)).values()].filter(x => x.kinds.length).sort((x, y) => cmp(x.uid, y.uid)) };
+}
+const hgRolesContent = f => f && JSON.stringify(f.list);
+const hgRolesOf = uid => (state.hgRoles?.list || []).find(x => x.uid === uid)?.kinds || [];
+const hgAllKinds = p => new Set([p.kind, ...hgRolesOf(p.uid)]);
+/** '밴드 · 피아노 + 교역자' */
+const hgRoleLabel = (kinds, p) => (hgLabel(kinds, p.kind) || '(카테고리 없음)') + hgRolesOf(p.uid).map(k => hgLabel(kinds, k)).filter(Boolean).map(x => ' + ' + x).join('');
 
 // ── 상태 ────────────────────────────────────────────────
 const state = {
@@ -521,6 +538,8 @@ const state = {
   adultPhotos: LS.get('adultPhotos', null) ? normAdultPhotos(LS.get('adultPhotos', null)) : null, // 성인 사진 목록 작업본
   adultKind: '', adultInactive: false,
   hg: LS.get('hg', null) ? normHg(LS.get('hg', null)) : null, // HG Adult 작업본
+  hgRoles: LS.get('hgRoles', null) ? normHgRoles(LS.get('hgRoles', null)) : null, // HG Adult 겸직 작업본
+  allWho: 'all', allClass: '', // 전체 명단: 대상 · 반
   hgKind: '', hgNation: '', hgInactive: false,
   dirty: LS.get('dirty', false),
 };
@@ -597,6 +616,7 @@ async function syncNow(quiet = false) {
       try { await syncAdults(); } catch (e) { adultErr = ` · 성인 명단 실패: ${e.message}`; }
       try { await syncAdultPhotos(); } catch (e) { adultErr += ` · 성인 사진 실패: ${e.message}`; }
       try { await syncHg(); } catch (e) { adultErr += ` · HG Adult 실패: ${e.message}`; }
+      try { await syncHgRoles(); } catch (e) { adultErr += ` · HG Adult 겸직 실패: ${e.message}`; }
       setSync(false, `저장됨 · ${hm()}${adultErr}`, !!adultErr);
     } catch (e) {
       setSync(false, `맞추기 실패 · ${e.message}`, true);
@@ -704,6 +724,46 @@ function setAdultPhoto(uid, entry) {
   if (entry) list.push(entry);
   state.adultPhotos = { ...cur, list: list.sort((x, y) => cmp(x.uid, y.uid)) };
   markAdultPhotosDirty();
+}
+let hgRolesSeq = 0;
+function markHgRolesDirty() {
+  hgRolesSeq++;
+  LS.set('hgRoles', state.hgRoles);
+  state.dirty = true; LS.set('dirty', true);
+  renderSync();
+  clearTimeout(syncTimer); syncTimer = setTimeout(() => syncNow(true), 2500);
+}
+async function syncHgRoles() {
+  const c = dataCfg();
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const got = await ghGetText(c, HG_ROLES_PATH);
+    const remote = got ? normHgRoles(JSON.parse(got.text)) : null;
+    if (!remote && !state.hgRoles?.list.length) return; // 아직 아무도 겸직을 쓰지 않음
+    const base = LS.get('hgRolesBase', null);
+    const seq = hgRolesSeq;
+    const local = state.hgRoles ? structuredClone(state.hgRoles) : remote;
+    const merged = mergeHgRoles(base, local, remote);
+    merged.updatedAt = nowStamp(); merged.updatedBy = 'web' + (cfg().who ? ':' + cfg().who : '');
+    if (hgRolesContent(merged) !== hgRolesContent(remote)) {
+      try { await ghPutText(c, HG_ROLES_PATH, JSON.stringify(merged, null, 1), `HG Adult 겸직 맞춤 (웹${cfg().who ? ' · ' + cfg().who : ''})`, got?.sha); }
+      catch (e) { if (e.status === 409 || e.status === 422) continue; throw e; }
+    }
+    LS.set('hgRolesBase', merged);
+    if (seq !== hgRolesSeq) { state.hgRoles = mergeHgRoles(local, state.hgRoles, merged); clearTimeout(syncTimer); syncTimer = setTimeout(() => syncNow(true), 1500); }
+    else state.hgRoles = merged;
+    LS.set('hgRoles', state.hgRoles);
+    return;
+  }
+  throw new Error('다른 기기와 동시에 저장하느라 맞추지 못했어요.');
+}
+function setHgRoles(uid, kinds) {
+  const cur = state.hgRoles || normHgRoles(null);
+  const clean = [...new Set(kinds)].sort();
+  if (JSON.stringify([...hgRolesOf(uid)].sort()) === JSON.stringify(clean)) return;
+  const list = cur.list.filter(x => x.uid !== uid);
+  if (clean.length) list.push({ uid, kinds: clean });
+  state.hgRoles = { ...cur, list: list.sort((x, y) => cmp(x.uid, y.uid)) };
+  markHgRolesDirty();
 }
 let hgSeq = 0;
 function markHgDirty() {
@@ -880,7 +940,7 @@ function header(title, sub, extra = '') {
 }
 function renderNav() {
   const tabs = [['meeting', '반모임'], ['review', '리뷰'], ['ranking', '랭킹'], ['students', '학생']];
-  if (state.group === 'ALL') { $('#nav').innerHTML = `<button data-act="home">${svg('home')}<span>처음</span></button><button class="on">${svg('students')}<span>전체 학생</span></button>`; return; }
+  if (state.group === 'ALL') { $('#nav').innerHTML = `<button data-act="home">${svg('home')}<span>처음</span></button><button class="on">${svg('students')}<span>전체 명단</span></button>`; return; }
   if (state.group === 'HG') { $('#nav').innerHTML = `<button data-act="home">${svg('home')}<span>처음</span></button><button class="on">${svg('students')}<span>HG Adult</span></button>`; return; }
   if (state.group === 'ADULTS') { $('#nav').innerHTML = `<button data-act="home">${svg('home')}<span>처음</span></button><button class="on">${svg('students')}<span>성인</span></button>`; return; }
   $('#nav').innerHTML = `<button data-act="home">${svg('home')}<span>처음</span></button>`
@@ -966,7 +1026,7 @@ function searchHtml() {
   for (const p of hgs) {
     const sub = [p.nationality && `${flagOf(p.nationality)} ${p.nationality}`, p.phone, !p.active && '비활성'].filter(Boolean).join(' · ');
     html += `<div class="card row" data-hedit="${esc(p.uid)}" style="opacity:${p.active ? 1 : .5}">${hgAvatar(p)}<div class="grow">
-      <div class="name">${esc(p.name)}<small>${esc(hgKindName.get(p.kind) || '(카테고리 없음)')}</small></div>${sub ? `<div class="muted">${esc(sub)}</div>` : ''}</div>
+      <div class="name">${esc(p.name)}<small>${esc(hgRoleLabel(hgf.kinds, p))}</small></div>${sub ? `<div class="muted">${esc(sub)}</div>` : ''}</div>
       ${p.phone ? `<a href="tel:${esc(p.phone)}" class="btn ghost" onclick="event.stopPropagation()">📞</a>` : ''}</div>`;
   }
   return html + '</div>';
@@ -995,23 +1055,25 @@ function attendanceCount(d) {
   const hb = new Map(h.people.map(p => [p.uid, p]));
   const hi = p => { const i = horder.indexOf(p.kind); return i < 0 ? 999 : i; };
   const hgPeople = [...new Set(h.attend.filter(x => x.d === d && hb.has(x.a)).map(x => x.a))].map(u => hb.get(u)).sort((a, b) => hi(a) - hi(b) || cmp(a.name, b.name));
-  const hg = hgPeople.map(p => p.name + (hk.has(p.kind) ? ` · ${hk.get(p.kind)}` : ''));
+  const hg = hgPeople.map(p => p.name + (hk.has(p.kind) ? ` · ${hk.get(p.kind)}` : '') + hgRolesOf(p.uid).map(k => hk.get(k)).filter(Boolean).map(x => ' + ' + x).join(''));
+  // 겸직: 카테고리마다 세고 합계에는 한 번만
+  const hgDual = hgPeople.filter(p => hgTops(h.kinds).filter(t => { const fam = hgFamily(h.kinds, t.id); return [...hgAllKinds(p)].some(k => fam.has(k)); }).length > 1).length;
   const hgExtra = h.counts.filter(x => x.d === d).reduce((t, x) => t + x.n, 0);
   const came = new Set(f.attend.filter(x => x.d === d && ab.has(x.a)).map(x => x.a));
   const overlap = hgPeople.filter(p => p.from && came.has(p.from)).length;
   const hgKids = kids.length + adults.length + extra, hgAdult = hg.length + hgExtra;
   // 카테고리별 인원 (카테고리 순서, 모르는 카테고리는 '카테고리 없음')
   // 카테고리별 = 명단에서 참석한 사람 + 명단에 없는 인원 (카테고리 없이 넣은 인원은 '미지정')
-  const byKind = (kinds, people, counts) => { const ids = new Set(kinds.map(k => k.id)); const other = people.filter(p => !ids.has(p.kind)).length;
+  const byKind = (kinds, people, counts, kOf = p => [p.kind]) => { const ids = new Set(kinds.map(k => k.id)); const other = people.filter(p => !kOf(p).some(k => ids.has(k))).length;
     const un = counts.filter(c => !ids.has(c.k)).reduce((t, c) => t + c.n, 0);
-    const n = fam => people.filter(p => fam.has(p.kind)).length + counts.filter(c => fam.has(c.k)).reduce((t, c) => t + c.n, 0);
+    const n = fam => people.filter(p => kOf(p).some(k => fam.has(k))).length + counts.filter(c => fam.has(c.k)).reduce((t, c) => t + c.n, 0);
     // 상위 카테고리는 하위 인원 포함, 하위가 있으면 세 번째 칸에 [이름, 인원] 목록
     return [...hgTops(kinds).map(k => { const subs = hgChildren(kinds, k.id); return subs.length ? [k.name, n(hgFamily(kinds, k.id)), subs.map(c => [c.name, n(new Set([c.id]))])] : [k.name, n(hgFamily(kinds, k.id))]; }),
       ...(other ? [['카테고리 없음', other]] : []), ...(un ? [['미지정', un]] : [])]; };
   const adultPeople = [...came].map(u => ab.get(u));
   // 전체 = HG Kids + HG Adult (두 예배에 모두 온 분은 예배마다 한 번씩)
-  return { kids, adults, extra, hg, hgExtra, overlap, hgKids, hgAdult, total: hgKids + hgAdult,
-    adultKinds: byKind(f.kinds, adultPeople, (f.counts || []).filter(x => x.d === d)), hgKinds: byKind(h.kinds, hgPeople, h.counts.filter(x => x.d === d)) };
+  return { kids, adults, extra, hg, hgExtra, overlap, hgDual, hgKids, hgAdult, total: hgKids + hgAdult,
+    adultKinds: byKind(f.kinds, adultPeople, (f.counts || []).filter(x => x.d === d)), hgKinds: byKind(h.kinds, hgPeople, h.counts.filter(x => x.d === d), p => [...hgAllKinds(p)]) };
 }
 
 const lines = arr => `<div class="att-lines">${arr.map(([k, c, subs]) => `<i>${esc(k)} <b>${c}</b>${subs ? ` (${subs.map(([sk, sc]) => `${esc(sk)} <b>${sc}</b>`).join(' · ')})` : ''}</i>`).join(' · ')}</div>`;
@@ -1027,7 +1089,7 @@ function attendanceHtml() {
     <div class="att-card big" style="--c:#FFE9B0" data-attlist="total"><b>전체</b><span>Total${ready ? ` · HG Kids ${n.hgKids} + HG Adult ${n.hgAdult}` : ''}</span><em>${v('total')}</em></div>
     <div class="att-card" style="--c:#8AB6FF" data-attlist="hgKids"><b>HG Kids</b><span>아이들 + 성인</span><em>${v('hgKids')}</em>${ready ? lines([['아이들', n.kids.length], ...n.adultKinds]) : ''}</div>
     <div class="att-card" style="--c:#C9A7FF" data-attlist="hgAdult"><b>HG Adult</b><span>어른 예배</span><em>${v('hgAdult')}</em>${ready ? lines(n.hgKinds) : ''}</div>
-    <div class="att-note">${ready ? "숫자를 누르면 명단을 볼 수 있어요. 아이들은 반모임의 '출석', 성인은 성인 명단의 '참석', HG Adult 는 HG Adult 명단의 '참석'으로 셉니다." + (n.overlap ? ` 두 예배에 모두 온 분(${n.overlap}명)은 예배마다 한 번씩 셉니다.` : '') : '기록을 불러오면 인원이 보여요.'}</div>`;
+    <div class="att-note">${ready ? "숫자를 누르면 명단을 볼 수 있어요. 아이들은 반모임의 '출석', 성인은 성인 명단의 '참석', HG Adult 는 HG Adult 명단의 '참석'으로 셉니다." + (n.overlap ? ` 두 예배에 모두 온 분(${n.overlap}명)은 예배마다 한 번씩 셉니다.` : '') + (n.hgDual ? ` HG Adult 겸직(${n.hgDual}명)은 카테고리마다 세고, 합계에는 한 번만 셉니다.` : '') : '기록을 불러오면 인원이 보여요.'}</div>`;
 }
 
 /** 참석현황에서 숫자를 누르면 그날 명단 */
@@ -1330,7 +1392,7 @@ function renderHg() {
   const extra = f.counts.filter(x => x.d === d).reduce((t, x) => t + x.n, 0);
   const active = f.people.filter(p => p.active);
   const nations = [...active.reduce((m, p) => m.set(hgNationOf(p), (m.get(hgNationOf(p)) || 0) + 1), new Map())].sort((a, b) => b[1] - a[1]);
-  const list = f.people.filter(p => state.hgInactive || p.active).filter(p => !fam || fam.has(p.kind))
+  const list = f.people.filter(p => state.hgInactive || p.active).filter(p => !fam || [...hgAllKinds(p)].some(k => fam.has(k))) // 겸직도
     .filter(p => !state.hgNation || hgNationOf(p) === state.hgNation)
     .sort((a, b) => order(a.kind) - order(b.kind) || cmp(a.name, b.name));
   $('#hdr').innerHTML = header('HG Adult', hgSummary(f.kinds),
@@ -1346,7 +1408,7 @@ function renderHg() {
     const on = came.has(p.uid);
     const sub = [p.nationality && `${flagOf(p.nationality)} ${p.nationality}`, p.phone, !p.active && '비활성'].filter(Boolean).join(' · ');
     html += `<div class="card row" data-hedit="${esc(p.uid)}" style="opacity:${p.active ? 1 : .5}">${hgAvatar(p)}<div class="grow">
-      <div class="name">${esc(p.name)}<small>${esc(kindName.get(p.kind) || '(카테고리 없음)')}</small></div>${sub ? `<div class="muted">${esc(sub)}</div>` : ''}</div>
+      <div class="name">${esc(p.name)}<small>${esc(hgRoleLabel(f.kinds, p))}</small></div>${sub ? `<div class="muted">${esc(sub)}</div>` : ''}</div>
       ${p.phone ? `<a href="tel:${esc(p.phone)}" class="btn ghost" onclick="event.stopPropagation()">📞</a>` : ''}
       <button class="chip ${on ? 'on' : ''}" data-hatt="${esc(p.uid)}">${on ? '✓ 참석' : '참석?'}</button></div>`;
   }
@@ -1370,6 +1432,7 @@ function hgDialog(p) {
       ${p.photoHash ? '<button class="btn ghost" id="h_adj">위치 조정</button><button class="btn ghost" id="h_rm" style="color:var(--danger,#c62828)">사진 삭제</button>' : ''}</div>
     <label class="field"><span>이름 *</span><input id="h_name" value="${esc(p.name)}"></label>
     <label class="field"><span>카테고리</span><select id="h_kind">${hgOptions(f.kinds, k => p.kind === k.id)}</select></label>
+    <div class="field"><span>겸직 (함께 맡는 카테고리 · 여러 개, 없으면 비워 두기)</span><div id="h_extra" class="row" style="flex-wrap:wrap;gap:6px"></div></div>
     <label class="field"><span>국적 (목록에서 고르거나 직접 입력)</span><input id="h_nationality" list="h_nations" value="${esc(p.nationality)}"><datalist id="h_nations">${HG_NATIONS.map(n => `<option value="${esc(n)}">`).join('')}</datalist></label>
     <label class="field"><span>연락처</span><input id="h_phone" type="tel" value="${esc(p.phone)}"></label>
     <label class="field"><span>메모</span><input id="h_memo" value="${esc(p.memo)}"></label>
@@ -1390,6 +1453,16 @@ function hgDialog(p) {
     };
     el.querySelector('#h_adj')?.addEventListener('click', async () => { try { setPhoto(await recropShown(el)); } catch (err) { toast('사진을 읽지 못했어요.'); } });
     zoomablePhoto(el);
+    // 겸직: 주 카테고리와 같은 갈래(밴드와 그 하위)는 빼고 고른다
+    const extraSel = new Set(hgRolesOf(p.uid));
+    const sameFam = () => { const k = f.kinds.find(x => x.id === el.querySelector('#h_kind').value); const top = k ? (hgIsChild(f.kinds, k) ? k.parent : k.id) : ''; return hgFamily(f.kinds, top); };
+    const drawExtra = () => {
+      const same = sameFam();
+      el.querySelector('#h_extra').innerHTML = hgOrdered(f.kinds).filter(k => !same.has(k.id)).map(k =>
+        `<button type="button" class="chip ${extraSel.has(k.id) ? 'on' : ''}" data-hx="${esc(k.id)}">${esc(hgLabel(f.kinds, k.id))}</button>`).join('');
+    };
+    el.querySelector('#h_extra').addEventListener('click', e => { const b = e.target.closest('[data-hx]'); if (!b) return; e.stopPropagation(); const id = b.dataset.hx; extraSel.has(id) ? extraSel.delete(id) : extraSel.add(id); drawExtra(); });
+    el.querySelector('#h_kind').addEventListener('change', drawExtra); drawExtra();
     el.querySelector('#h_bulk')?.addEventListener('click', () => { close(); hgBulkDialog(); });
     el.querySelector('#h_import')?.addEventListener('click', () => { close(); hgImportDialog(); });
     el.querySelector('#h_cam').onchange = onPhoto;
@@ -1398,6 +1471,7 @@ function hgDialog(p) {
     el.querySelector('#h_rm')?.addEventListener('click', () => { photo = null; removePhoto = true; el.querySelector('#h_photo').innerHTML = `<div class="avatar">${esc((p.name || '?').slice(0, 1))}</div>`; });
     el.querySelector('#del')?.addEventListener('click', () => {
       if (!confirm(`${p.name} 님과 참석 기록을 모두 지울까요? 기록을 남기려면 '활동 중'을 끄세요.`)) return;
+      setHgRoles(p.uid, []);
       hgUpdate(cur => ({ ...cur, people: cur.people.filter(x => x.uid !== p.uid), attend: cur.attend.filter(x => x.a !== p.uid) })); close();
     });
     el.querySelector('#ok').onclick = async ev => {
@@ -1416,6 +1490,7 @@ function hgDialog(p) {
           photoUrls.set(rec.photoHash, URL.createObjectURL(new Blob([photo], { type: 'image/jpeg' })));
         } catch (e) { toast(e.message); ev.target.disabled = false; ev.target.textContent = '저장'; return; }
       }
+      { const same = sameFam(); setHgRoles(rec.uid, [...extraSel].filter(k => !same.has(k) && f.kinds.some(x => x.id === k))); }
       hgUpdate(cur => { const list = [...cur.people]; const i = list.findIndex(x => x.uid === rec.uid); if (i >= 0) list[i] = rec; else list.push(rec); return { ...cur, people: list }; });
       close(); toast('저장했어요.');
     };
@@ -1579,6 +1654,7 @@ function renderStudents() {
   if (sel.length) list = list.filter(s => sel.some(m => m[2](s)));
   // 반에 들어왔으면 이 반과 미분류 인원을 따로 (합치면 반 인원처럼 보여서). 미분류 방에서는 전체
   const nOf = g => list.filter(s => classOf(s) === g).length;
+  if (state.group === 'ALL') return renderAllPeople(list, searched, sel);
   const countLine = all ? `전체 ${list.length}명`
     : `${className(state.group).ko} ${nOf(state.group)}명 · 미분류 ${nOf('UNASSIGNED')}명`;
   $('#hdr').innerHTML = header('학생', countLine,
@@ -1606,6 +1682,81 @@ function renderStudents() {
   if (!list.length) html += `<div class="empty">${sel.length ? '고른 정보가 빠진 학생이 없어요.' : '해당하는 학생이 없어요.'}</div>`;
   html += `<button class="fab" data-act="addStudent">+ 학생 추가</button>`;
   $('#main').innerHTML = html; $('#main').classList.add('has-fab');
+  const inp = $('#stuSearch');
+  inp.oninput = e => { state.stuQuery = e.target.value; const pos = e.target.selectionStart; renderStudents(); const n = $('#stuSearch'); n.focus(); n.setSelectionRange(pos, pos); };
+}
+
+/** 처음 화면 ☰ '전체 명단' (안드로이드와 같게): 아이들 · 성인(HG Kids) · HG Adult 를 한 화면에. 거르기는 한 줄 */
+function stuCard(s) {
+  const by = birthYear(s.birthDate);
+  const info = [s.school, s.grade && s.grade + '학년', by && by + '년생', s.classOverride && className(s.classOverride).ko + ' (직접 지정)'].filter(Boolean).join(' · ');
+  const miss = state.missingOn ? MISSING.filter(m => m[2](s)).map(m => m[1]) : [];
+  return `<div class="card stu" data-edit="${esc(s.uid)}" style="opacity:${s.active === false ? .5 : 1}">${avatar(s)}<div class="grow">
+    <div class="name">${esc(displayName(s))}${s.nameEn && s.nameKo ? `<small>${esc(s.nameEn)}</small>` : ''}</div>
+    ${info ? `<div class="muted">${esc(info)}</div>` : ''}${s.active === false ? '<div class="muted">비활성</div>' : ''}
+    ${miss.length ? `<div class="missing">없음: ${esc(miss.join(', '))}</div>` : ''}</div>
+    ${s.phone ? `<a href="tel:${esc(s.phone)}" class="btn ghost" onclick="event.stopPropagation()">📞</a>` : ''}</div>`;
+}
+function renderAllPeople(kidsAll, searched, sel) {
+  const q = state.stuQuery.trim();
+  const who = state.allWho;
+  const af = state.adults || normAdults(null), hf = state.hg || normHg(null);
+  const akind = new Map(af.kinds.map(k => [k.id, k.name]));
+  const ads = af.adults.filter(a => state.stuInactive || a.active).filter(a => !q || matchesQuery(q, a.name, a.child, a.phone))
+    .sort((a, b) => (!a.active) - (!b.active) || cmp(a.name, b.name));
+  const hgs = hf.people.filter(p => state.stuInactive || p.active).filter(p => !q || matchesQuery(q, p.name, p.phone, p.nationality, p.memo))
+    .sort((a, b) => (!a.active) - (!b.active) || cmp(a.name, b.name));
+  const showKids = who === 'all' || who === 'kids';
+  const showAdults = (who === 'all' && !sel.length) || who === 'adults';
+  const showHg = (who === 'all' && !sel.length) || who === 'hg';
+  const classCount = g => kidsAll.filter(s => classOf(s) === g).length;
+  const kids = state.allClass ? kidsAll.filter(s => classOf(s) === state.allClass) : kidsAll;
+  const sub = `아이들 ${students().filter(s => s.active !== false).length}명 · 성인 ${af.adults.filter(a => a.active).length}명 · HG Adult ${hf.people.filter(p => p.active).length}명`;
+  $('#hdr').innerHTML = header('전체 명단', sub,
+    `<div class="search"><span>🔍</span><input id="stuSearch" placeholder="이름·학교·전화번호·자녀·국적" value="${esc(state.stuQuery)}"></div>`);
+  const opt = (v, cur, label) => `<option value="${esc(v)}" ${v === cur ? 'selected' : ''}>${esc(label)}</option>`;
+  let html = `<div class="row" style="gap:6px;flex-wrap:nowrap;overflow-x:auto;padding:2px 0 6px">
+    <select id="allWho" class="allsel" style="flex:1;min-width:0">${opt('all', who, `전체 ${kidsAll.length + ads.length + hgs.length}`)}${opt('kids', who, `아이들 ${kidsAll.length}`)}${opt('adults', who, `성인 ${ads.length}`)}${opt('hg', who, `HG Adult ${hgs.length}`)}</select>
+    ${showKids ? `<select id="allClass" class="allsel" style="flex:1;min-width:0">${opt('', state.allClass, `모든 반 ${kidsAll.length}`)}${CLASSES.filter(c => classCount(c.id)).map(c => opt(c.id, state.allClass, `${c.ko} ${classCount(c.id)}`)).join('')}</select>` : ''}
+    <button class="chip ${state.stuInactive ? 'on' : ''}" data-stu="inactive" style="white-space:nowrap">비활성</button>
+    ${showKids ? `<button class="chip ${state.missingOn ? 'on' : ''}" data-stu="missing" style="white-space:nowrap">누락</button>` : ''}</div>`;
+  if (state.missingOn && showKids) html += `<div class="muted" style="margin:0 4px 4px">비어 있는 정보를 고르세요 (여러 개 고르면 하나라도 빈 학생)</div><div class="scroll-x">${MISSING.map(m =>
+    `<button class="chip ${state.missing.includes(m[0]) ? 'on' : ''}" data-miss="${m[0]}">${m[1]} 없음 ${searched.filter(m[2]).length}</button>`).join('')}</div>`;
+  let any = false;
+  if (showKids && kids.length) {
+    any = true;
+    if (who === 'all') html += `<h3 class="sec" style="font-size:1.1em">아이들 · ${kids.length}명</h3>`;
+    for (const c of CLASSES) {
+      const ls = kids.filter(s => classOf(s) === c.id).sort((a, b) => cmp(displayName(a), displayName(b)));
+      if (!ls.length) continue;
+      html += `<h3 class="sec">${esc(c.ko)} · ${ls.length}명</h3>` + ls.map(stuCard).join('');
+    }
+  }
+  if (showAdults && ads.length) {
+    any = true;
+    html += `<h3 class="sec" style="font-size:1.1em">성인 (HG Kids) · ${ads.length}명</h3>`;
+    for (const a of ads) {
+      const s2 = [a.child && `자녀 ${a.child}${a.relation ? ` (${a.relation})` : ''}`, a.phone, !a.active && '비활성'].filter(Boolean).join(' · ');
+      html += `<div class="card row" data-aedit="${esc(a.uid)}" style="opacity:${a.active ? 1 : .5}">${adultAvatar(a)}<div class="grow">
+        <div class="name">${esc(a.name)}<small>${esc(akind.get(a.kind) || '(카테고리 없음)')}</small></div>${s2 ? `<div class="muted">${esc(s2)}</div>` : ''}</div>
+        ${a.phone ? `<a href="tel:${esc(a.phone)}" class="btn ghost" onclick="event.stopPropagation()">📞</a>` : ''}</div>`;
+    }
+  }
+  if (showHg && hgs.length) {
+    any = true;
+    html += `<h3 class="sec" style="font-size:1.1em">HG Adult · ${hgs.length}명</h3>`;
+    for (const p of hgs) {
+      const s2 = [p.nationality && `${flagOf(p.nationality)} ${p.nationality}`, p.phone, !p.active && '비활성'].filter(Boolean).join(' · ');
+      html += `<div class="card row" data-hedit="${esc(p.uid)}" style="opacity:${p.active ? 1 : .5}">${hgAvatar(p)}<div class="grow">
+        <div class="name">${esc(p.name)}<small>${esc(hgRoleLabel(hf.kinds, p))}</small></div>${s2 ? `<div class="muted">${esc(s2)}</div>` : ''}</div>
+        ${p.phone ? `<a href="tel:${esc(p.phone)}" class="btn ghost" onclick="event.stopPropagation()">📞</a>` : ''}</div>`;
+    }
+  }
+  if (!any) html += `<div class="empty">${sel.length && showKids ? '고른 정보가 빠진 학생이 없어요.' : '해당하는 사람이 없어요.'}</div>`;
+  html += who === 'adults' ? `<button class="fab" data-act="addAdult">+ 성인 추가</button>` : who === 'hg' ? `<button class="fab" data-act="addHg">+ HG Adult 추가</button>` : `<button class="fab" data-act="addStudent">+ 학생 추가</button>`;
+  $('#main').innerHTML = html; $('#main').classList.add('has-fab');
+  $('#allWho').onchange = e => { state.allWho = e.target.value; render(); };
+  const ac = $('#allClass'); if (ac) ac.onchange = e => { state.allClass = e.target.value; render(); };
   const inp = $('#stuSearch');
   inp.oninput = e => { state.stuQuery = e.target.value; const pos = e.target.selectionStart; renderStudents(); const n = $('#stuSearch'); n.focus(); n.setSelectionRange(pos, pos); };
 }
@@ -1844,7 +1995,7 @@ function studentDialog(st) {
 function settingsDialog() {
   const c = cfg();
   dialog(`<h2>설정</h2>
-    ${state.group ? '' : `<button class="btn ghost" id="allStu" style="width:100%;margin-bottom:10px">👥 전체 학생 명단</button>`}
+    ${state.group ? '' : `<button class="btn ghost" id="allStu" style="width:100%;margin-bottom:10px">👥 전체 명단</button>`}
     <label class="field"><span>GitHub 토큰 (관리자에게 받은 것)</span><input id="s_token" type="password" autocomplete="off" placeholder="${c.token ? '저장됨 · 바꿀 때만 입력' : 'github_pat_…'}"></label>
     <label class="field"><span>내 이름 (기록 이력에 표시, 선택)</span><input id="s_who" value="${esc(c.who)}"></label>
     <details><summary class="muted">저장소 (보통 바꿀 필요 없음)</summary>
@@ -1856,11 +2007,11 @@ function settingsDialog() {
     <div class="muted">토큰은 이 기기 브라우저에만 저장돼요. EM CLASS 웹 v${APP_VERSION}</div>
     <div class="btns">${c.token ? '<button class="btn danger" id="forget">이 기기에서 지우기</button>' : ''}<button class="btn ghost" id="cancel">닫기</button><button class="btn primary" id="ok">저장</button></div>`, (el, close) => {
     el.querySelector('#cancel').onclick = close;
-    // 처음 화면 ☰ → 전체 학생 명단 (모든 반 학생 탭)
+    // 처음 화면 ☰ → 전체 명단 (아이들 · 성인 · HG Adult)
     el.querySelector('#allStu')?.addEventListener('click', () => { close(); state.group = 'ALL'; state.tab = 'students'; render(); });
     el.querySelector('#forget')?.addEventListener('click', () => {
       if (!confirm('이 기기의 토큰과 저장된 기록 사본을 지울까요? (저장소의 기록은 그대로예요)')) return;
-      ['cfg', 'base', 'local', 'roster', 'dirty', 'syncMsg', 'group', 'adults', 'adultsBase'].forEach(LS.del);
+      ['cfg', 'base', 'local', 'roster', 'dirty', 'syncMsg', 'group', 'adults', 'adultsBase', 'hgRoles', 'hgRolesBase'].forEach(LS.del);
       location.reload();
     });
     el.querySelector('#ok').onclick = () => {
