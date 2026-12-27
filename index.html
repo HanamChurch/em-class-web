@@ -239,7 +239,7 @@ table.grid th:first-child, table.grid td:first-child { text-align: left; positio
 
 <script>
 'use strict';
-const APP_VERSION = '1.13.0';
+const APP_VERSION = '1.14.0';
 const SHARED_PATH = 'shared/class-data.json';
 const ADULTS_PATH = 'shared/adults.json'; // 성인 명단 (안드로이드 AdultFile 과 같은 형식)
 const ROSTER_PATH = 'roster.json';
@@ -1089,7 +1089,7 @@ function attendanceHtml() {
     <div class="att-card big" style="--c:#FFE9B0" data-attlist="total"><b>전체</b><span>Total${ready ? ` · HG Kids ${n.hgKids} + HG Adult ${n.hgAdult}` : ''}</span><em>${v('total')}</em></div>
     <div class="att-card" style="--c:#8AB6FF" data-attlist="hgKids"><b>HG Kids</b><span>아이들 + 성인</span><em>${v('hgKids')}</em>${ready ? lines([['아이들', n.kids.length], ...n.adultKinds]) : ''}</div>
     <div class="att-card" style="--c:#C9A7FF" data-attlist="hgAdult"><b>HG Adult</b><span>어른 예배</span><em>${v('hgAdult')}</em>${ready ? lines(n.hgKinds) : ''}</div>
-    <div class="att-note">${ready ? "숫자를 누르면 명단을 볼 수 있어요. 아이들은 반모임의 '출석', 성인은 성인 명단의 '참석', HG Adult 는 HG Adult 명단의 '참석'으로 셉니다." + (n.overlap ? ` 두 예배에 모두 온 분(${n.overlap}명)은 예배마다 한 번씩 셉니다.` : '') + (n.hgDual ? ` HG Adult 겸직(${n.hgDual}명)은 카테고리마다 세고, 합계에는 한 번만 셉니다.` : '') : '기록을 불러오면 인원이 보여요.'}</div>`;
+    <div class="att-note">${ready ? "카드를 누르면 그날 명단이 나와 바로 출석 체크할 수 있어요. 아이들은 반모임의 '출석', 성인은 성인 명단의 '참석', HG Adult 는 HG Adult 명단의 '참석'으로 셉니다." + (n.overlap ? ` 두 예배에 모두 온 분(${n.overlap}명)은 예배마다 한 번씩 셉니다.` : '') + (n.hgDual ? ` HG Adult 겸직(${n.hgDual}명)은 카테고리마다 세고, 합계에는 한 번만 셉니다.` : '') : '기록을 불러오면 인원이 보여요.'}</div>`;
 }
 
 /** 참석현황에서 숫자를 누르면 그날 명단 */
@@ -1102,6 +1102,92 @@ function attendanceList(kind) {
   dialog(`<h3>${esc(title)} · ${names.length + extra}명</h3><div class="muted">${esc(state.attDate.slice(0, 4))}년 ${fmtMD(state.attDate)}</div>
     <div style="margin:10px 0;max-height:55vh;overflow:auto;line-height:1.9">${names.length || extra ? names.map((x, i) => `${i + 1}. ${esc(x)}`).join('<br>') + (extra ? `${names.length ? '<br>' : ''}<b>+ 명단에 없는 ${kind === 'hgAdult' ? '인원' : '어른'} ${extra}명</b>` : '') : '<span class="muted">참석한 사람이 없어요.</span>'}</div>
     <div class="row"><span class="grow"></span><button class="btn" data-close>닫기</button></div>`, (el, close) => { el.querySelector('[data-close]').onclick = close; });
+}
+
+/**
+ * 참석현황 카드를 누르면 그날 명단 전체를 체크 목록으로 (안드로이드 AttendCheckScreen 과 같음). 누르면 바로 저장.
+ * 아이들: 반모임 '출석'(출석 포인트 포함), 성인: 성인 명단 '참석', HG Adult: HG Adult 명단 '참석'
+ */
+function attendanceCheck(kind) {
+  if (!state.shared) { toast('기록을 불러온 뒤 체크할 수 있어요.'); return; }
+  const title = { total: '전체', hgKids: 'HG Kids', hgAdult: 'HG Adult' }[kind] || '전체';
+  const withKids = kind !== 'hgAdult', withHg = kind !== 'hgKids';
+  let q = '', show = 0; // 0 모두, 1 출석, 2 안 옴
+  const attCat = () => cats().find(c => c.code === 'ATTEND' && c.active !== false) || cats().find(c => c.code === 'ATTEND');
+  const members = () => {
+    const d = state.attDate, out = [];
+    if (withKids) {
+      const attIds = new Set(cats().filter(c => c.code === 'ATTEND').map(c => c.uid));
+      const done = new Set((state.shared?.entries || []).filter(e => e.d === d && attIds.has(e.c)).map(e => e.s));
+      const order = CLASSES.map(c => c.id);
+      students().filter(s => s.active !== false).sort((a, b) => order.indexOf(classOf(a)) - order.indexOf(classOf(b)) || cmp(displayName(a), displayName(b)))
+        .forEach(st => out.push({ sec: '아이들', key: 'k:' + st.uid, name: displayName(st), sub: className(classOf(st)).ko, on: done.has(st.uid), av: () => avatar(st), kid: st }));
+      const f = state.adults || normAdults(null);
+      const kn = new Map(f.kinds.map(k => [k.id, k.name])), ko = f.kinds.map(k => k.id);
+      const ki = a => { const i = ko.indexOf(a.kind); return i < 0 ? 999 : i; };
+      const came = new Set(f.attend.filter(x => x.d === d).map(x => x.a));
+      f.adults.filter(a => a.active).sort((a, b) => ki(a) - ki(b) || cmp(a.name, b.name))
+        .forEach(a => out.push({ sec: '성인 (HG Kids)', key: 'a:' + a.uid, name: a.name, sub: '성인 · ' + (kn.get(a.kind) || '기타'), on: came.has(a.uid), av: () => adultAvatar(a), adult: a.uid }));
+    }
+    if (withHg) {
+      const h = state.hg || normHg(null);
+      const hk = new Map(h.kinds.map(k => [k.id, hgLabel(h.kinds, k.id)])), ho = hgOrdered(h.kinds).map(k => k.id);
+      const hi = p => { const i = ho.indexOf(p.kind); return i < 0 ? 999 : i; };
+      const came = new Set(h.attend.filter(x => x.d === d).map(x => x.a));
+      h.people.filter(p => p.active).sort((a, b) => hi(a) - hi(b) || cmp(a.name, b.name))
+        .forEach(p => out.push({ sec: 'HG Adult', key: 'h:' + p.uid, name: p.name, sub: [hk.get(p.kind) || 'HG Adult', ...hgRolesOf(p.uid).map(k => hk.get(k)).filter(Boolean)].join(' + '), on: came.has(p.uid), av: () => hgAvatar(p), hg: p.uid }));
+    }
+    return out;
+  };
+  const toggle = m => {
+    const d = state.attDate;
+    if (m.kid) {
+      const c = attCat(); if (!c) { toast("'출석' 항목을 찾을 수 없어요."); return; }
+      if (m.on) { // '출석' 항목 기록을 모두 뺌
+        const attIds = new Set(cats().filter(x => x.code === 'ATTEND').map(x => x.uid));
+        state.shared.entries = state.shared.entries.filter(e => !(e.d === d && e.s === m.kid.uid && attIds.has(e.c))); markDirty(); render();
+      } else setEntry(d, m.kid.uid, c.uid, forGroup(c, classOf(m.kid)).points || c.points || 1);
+    } else if (m.adult) {
+      const cur = state.adults || normAdults(null);
+      state.adults = { ...cur, attend: m.on ? cur.attend.filter(x => !(x.d === d && x.a === m.adult)) : [...cur.attend, { d, a: m.adult }] };
+      markAdultsDirty(); render();
+    } else hgUpdate(cur => ({ ...cur, attend: m.on ? cur.attend.filter(x => !(x.d === d && x.a === m.hg)) : [...cur.attend, { d, a: m.hg }] }));
+  };
+  dialog(`<h3 id="ckT"></h3><div class="row" style="gap:6px;align-items:center"><button class="btn ghost" id="ckPrev" aria-label="지난주">‹</button><b class="grow" id="ckD" style="text-align:center"></b><button class="btn ghost" id="ckNext" aria-label="다음 주">›</button></div>
+    <input id="ckQ" placeholder="이름 · 반 검색" style="width:100%;margin:8px 0;padding:8px;border-radius:8px;border:1px solid var(--line, #ccc)">
+    <div class="row" id="ckF" style="gap:6px;flex-wrap:wrap"></div>
+    <div id="ckL" style="margin:8px 0;max-height:52vh;overflow:auto"></div>
+    <div class="muted" style="font-size:12px">누르면 바로 저장돼요. 아이들은 반모임 '출석'(출석 포인트 포함)과 같고, 성인·HG Adult 는 명단의 '참석'과 같아요.</div>
+    <div class="row"><span class="grow"></span><button class="btn" data-close>닫기</button></div>`, (el, close) => {
+    let list = [];
+    const paint = () => {
+      list = members();
+      const d = state.attDate, n = list.filter(m => m.on).length;
+      const f = state.adults || normAdults(null), h = state.hg || normHg(null);
+      const extra = (withKids ? (f.counts || []).filter(x => x.d === d).reduce((t, x) => t + x.n, 0) : 0) + (withHg ? h.counts.filter(x => x.d === d).reduce((t, x) => t + x.n, 0) : 0);
+      el.querySelector('#ckT').textContent = `출석 체크 · ${title} · ${n} / ${list.length}명` + (extra ? ` (명단 외 ${extra}명)` : '');
+      el.querySelector('#ckD').textContent = `${d.slice(0, 4)}년 ${fmtMD(d)}`;
+      el.querySelector('#ckF').innerHTML = ['모두', `출석 ${n}`, `안 옴 ${list.length - n}`].map((t, i) => `<button class="chip ${show === i ? 'on' : ''}" data-ckf="${i}">${esc(t)}</button>`).join('');
+      const vis = list.filter(m => (!q || matchesQuery(q, m.name, m.sub)) && (show === 1 ? m.on : show === 2 ? !m.on : true));
+      let html = '', sec = '';
+      for (const m of vis) {
+        if (m.sec !== sec) { sec = m.sec; const all = vis.filter(x => x.sec === sec); html += `<div class="hg-sec" style="margin:10px 0 4px;font-weight:700">${esc(sec)} · 출석 ${all.filter(x => x.on).length} / ${all.length}</div>`; }
+        html += `<label class="card row" data-ck="${esc(m.key)}" style="cursor:pointer;align-items:center;gap:10px;margin:4px 0">${m.av()}<div class="grow"><div class="nm"><b>${esc(m.name)}</b></div><div class="muted" style="font-size:12px">${esc(m.sub)}</div></div><input type="checkbox" ${m.on ? 'checked' : ''} style="width:22px;height:22px"></label>`;
+      }
+      el.querySelector('#ckL').innerHTML = html || `<div class="muted">${list.length ? '맞는 사람이 없어요.' : '명단이 비어 있어요.'}</div>`;
+    };
+    el.querySelector('#ckL').addEventListener('click', e => {
+      const row = e.target.closest('[data-ck]'); if (!row) return;
+      e.preventDefault();
+      const m = list.find(x => x.key === row.dataset.ck); if (m) { toggle(m); paint(); }
+    });
+    el.querySelector('#ckF').addEventListener('click', e => { const b = e.target.closest('[data-ckf]'); if (b) { show = +b.dataset.ckf; paint(); } });
+    el.querySelector('#ckQ').addEventListener('input', e => { q = e.target.value.trim(); paint(); });
+    el.querySelector('#ckPrev').onclick = () => { state.attDate = addDays(state.attDate, -7); render(); paint(); };
+    el.querySelector('#ckNext').onclick = () => { state.attDate = addDays(state.attDate, 7); render(); paint(); };
+    el.querySelector('[data-close]').onclick = close;
+    paint();
+  });
 }
 
 function classesHtml(counts) {
@@ -2030,7 +2116,7 @@ document.addEventListener('click', e => {
   const t = e.target.closest('button, [data-edit], [data-aedit], [data-hedit], [data-attlist]');
   if (!t) return;
   const ds = t.dataset;
-  if (ds.attlist) { attendanceList(ds.attlist); return; }
+  if (ds.attlist) { attendanceCheck(ds.attlist); return; }
   if (ds.intro) { state.introPage = ds.intro; if (ds.intro === 'attend') state.attDate = sundayOf(todayStr()); render(); return; }
   if (ds.pick) { state.group = ds.pick; LS.set('group', ds.pick); state.tab = 'meeting'; render(); if (cfg().token) syncNow(true); return; }
   if (ds.tab) { state.tab = ds.tab; render(); $('#main').scrollTop = 0; return; }
