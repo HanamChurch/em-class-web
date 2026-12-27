@@ -108,6 +108,13 @@ nav button.on svg { background: var(--primary-soft); border-radius: 12px; paddin
 .scroll-x .chip { flex: none; }
 .stu { display: flex; gap: 10px; }
 .avatar[data-zoom] { cursor: zoom-in; }
+.bd-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; }
+.bd-wd { text-align: center; font-size: 12px; font-weight: 700; padding: 4px 0; }
+.bd-cell { min-height: 58px; border-radius: 8px; padding: 2px; text-align: center; font-size: 12px; display: flex; flex-direction: column; align-items: center; overflow: hidden; }
+.bd-cell.has { background: rgba(233,30,99,.08); cursor: pointer; } .bd-cell.sel { background: var(--primary-soft); } .bd-cell.today { outline: 2px solid var(--primary); }
+.bd-cell i { font-style: normal; font-size: 12px; line-height: 1.1; } .bd-cell small { font-size: 9px; line-height: 1.2; white-space: nowrap; display: flex; align-items: center; gap: 2px; }
+.bd-cell small b { width: 5px; height: 5px; border-radius: 50%; display: inline-block; }
+.bd-badge { font-size: 12px; font-weight: 700; color: #C2185B; background: rgba(233,30,99,.13); padding: 3px 8px; border-radius: 8px; white-space: nowrap; }
 .avatar { width: 44px; height: 44px; border-radius: 50%; flex: none; background: var(--primary-soft); color: var(--primary); display: flex; align-items: center; justify-content: center; font-weight: 700; overflow: hidden; }
 .avatar img { width: 100%; height: 100%; object-fit: cover; }
 .big-av .avatar { width: 64px; height: 64px; font-size: 24px; }
@@ -240,7 +247,7 @@ table.grid th:first-child, table.grid td:first-child { text-align: left; positio
 
 <script>
 'use strict';
-const APP_VERSION = '1.15.1';
+const APP_VERSION = '1.16.0';
 const SHARED_PATH = 'shared/class-data.json';
 const ADULTS_PATH = 'shared/adults.json'; // 성인 명단 (안드로이드 AdultFile 과 같은 형식)
 const ROSTER_PATH = 'roster.json';
@@ -926,6 +933,7 @@ function render() {
   if (state.group === 'ADULTS') { renderAdults(); return; }
   if (state.group === 'HG') { renderHg(); return; }
   if (state.group === 'ALL') { renderStudents(); return; }
+  if (state.group === 'BDAY') { renderBirthday(); return; }
   if (!state.shared) {
     $('#hdr').innerHTML = header('EM CLASS', '');
     $('#main').innerHTML = `<div class="empty">${cfg().token ? '기록을 불러오는 중…' : '오른쪽 위 ☰ 버튼에서 토큰을 넣어 주세요.'}</div>`;
@@ -934,13 +942,14 @@ function render() {
   ({ meeting: renderMeeting, review: renderReview, ranking: renderRanking, students: renderStudents })[state.tab]();
 }
 function header(title, sub, extra = '') {
-  const n = state.group === 'ADULTS' ? { ko: '성인', en: 'Adults' } : state.group === 'HG' ? { ko: 'HG', en: 'Adult' } : state.group === 'ALL' ? { ko: '전체', en: 'All' } : className(state.group);
+  const n = state.group === 'ADULTS' ? { ko: '성인', en: 'Adults' } : state.group === 'HG' ? { ko: 'HG', en: 'Adult' } : state.group === 'ALL' ? { ko: '전체', en: 'All' } : state.group === 'BDAY' ? { ko: '생일', en: 'Birthday' } : className(state.group);
   return `<div class="row"><h1>${esc(title)}</h1><span class="badge">${esc(n.ko)} · ${esc(n.en)}</span>
     <button class="icon-btn" data-act="settings" aria-label="설정">${svg('menu')}</button></div>
     ${sub ? `<div class="sub">${esc(sub)}</div>` : ''}${extra}`;
 }
 function renderNav() {
   const tabs = [['meeting', '반모임'], ['review', '리뷰'], ['ranking', '랭킹'], ['students', '학생']];
+  if (state.group === 'BDAY') { $('#nav').innerHTML = `<button data-act="home">${svg('home')}<span>처음</span></button><button class="on">${svg('students')}<span>생일 달력</span></button>`; return; }
   if (state.group === 'ALL') { $('#nav').innerHTML = `<button data-act="home">${svg('home')}<span>처음</span></button><button class="on">${svg('students')}<span>전체 명단</span></button>`; return; }
   if (state.group === 'HG') { $('#nav').innerHTML = `<button data-act="home">${svg('home')}<span>처음</span></button><button class="on">${svg('students')}<span>HG Adult</span></button>`; return; }
   if (state.group === 'ADULTS') { $('#nav').innerHTML = `<button data-act="home">${svg('home')}<span>처음</span></button><button class="on">${svg('students')}<span>성인</span></button>`; return; }
@@ -1807,6 +1816,50 @@ const MISSING = [
   ['PHOTO', '사진', s => !s.mediaHash && !s.media], ['BIRTH', '출생일', s => birthYear(s.birthDate) == null],
   ['NAME_EN', '영문 성명', s => !s.nameEn], ['SCHOOL', '학교', s => !s.school], ['GRADE', '학년', s => !s.grade], ['PHONE', '폰번호', s => !s.phone],
 ];
+// ── 생일 달력 (웹 1.16.0, 안드로이드 BirthdayScreen 과 같음): 아이들 출생일로 그 달 달력 + 날짜순 목록 ──
+function parseBirth(b) {
+  const p = String(b || '').trim().split(/[-./]/).map(x => x.trim()).filter(Boolean);
+  if (p.length < 3) return null;
+  const y = +p[0], m = +p[1], d = +String(p[2]).slice(0, 2);
+  return y >= 1900 && y <= 2100 && m >= 1 && m <= 12 && d >= 1 && d <= 31 ? [y, m, d] : null;
+}
+function renderBirthday() {
+  const now = new Date(); const tY = now.getFullYear(), tM = now.getMonth() + 1, tD = now.getDate();
+  if (!state.bdYm) state.bdYm = [tY, tM];
+  const [Y, M] = state.bdYm;
+  const days = new Date(Y, M, 0).getDate(), lead = new Date(Y, M - 1, 1).getDay();
+  const list = students().filter(s => s.active !== false);
+  const noBirth = list.filter(s => !parseBirth(s.birthDate)).length;
+  // 2월 29일생은 평년에는 28일에. 나이 = 그해 생일에 되는 만 나이
+  const items = list.map(s => { const b = parseBirth(s.birthDate); return b && b[1] === M && b[0] <= Y ? { s, d: Math.min(b[2], days), age: Y - b[0] } : null; })
+    .filter(Boolean).sort((a, b) => a.d - b.d || cmp(displayName(a.s), displayName(b.s)));
+  const byDay = new Map(); items.forEach(x => (byDay.get(x.d) || byDay.set(x.d, []).get(x.d)).push(x));
+  const wk = new Date(tY, tM - 1, tD - now.getDay()), wkEnd = new Date(wk.getFullYear(), wk.getMonth(), wk.getDate() + 6);
+  const colorOf = s => CLASSES.find(c => c.id === classOf(s))?.color || '#B0B7C3';
+  const pick = state.bdPick;
+  const shown = pick ? items.filter(x => x.d === pick) : items;
+  $('#hdr').innerHTML = header('🎂 생일 달력', `아이들 ${list.length}명${noBirth ? ` · 출생일 없음 ${noBirth}명` : ''}`,
+    `<div class="row" style="justify-content:center;gap:8px;margin-top:6px"><button class="icon-btn" data-act="bdPrev" aria-label="지난달" style="color:#fff">‹</button><b>${Y}년 ${M}월 · 생일 ${items.length}명</b><button class="icon-btn" data-act="bdNext" aria-label="다음 달" style="color:#fff">›</button>${Y !== tY || M !== tM ? '<button class="chip" data-act="bdNow">이번 달</button>' : ''}</div>`);
+  let g = `<div class="card" style="padding:6px"><div class="bd-grid">${WD.map((w, i) => `<div class="bd-wd" style="color:${i === 0 ? '#D32F2F' : i === 6 ? '#1565C0' : 'var(--sub)'}">${w}</div>`).join('')}`;
+  for (let i = 0; i < lead; i++) g += '<div></div>';
+  for (let d = 1; d <= days; d++) {
+    const xs = byDay.get(d) || [], wd = (lead + d - 1) % 7, today = Y === tY && M === tM && d === tD;
+    g += `<div class="bd-cell${xs.length ? ' has' : ''}${today ? ' today' : ''}${pick === d ? ' sel' : ''}" ${xs.length ? `data-act="bdPick" data-d="${d}"` : ''}>
+      <span style="color:${wd === 0 ? '#D32F2F' : wd === 6 ? '#1565C0' : 'inherit'}">${d}</span>${xs.length ? '<i>🎂</i>' + xs.slice(0, 2).map(x => `<small><b style="background:${colorOf(x.s)}"></b>${esc(displayName(x.s).slice(0, 3))}</small>`).join('') + (xs.length > 2 ? `<small>+${xs.length - 2}</small>` : '') : ''}</div>`;
+  }
+  g += '</div></div>';
+  g += `<h3 style="margin:14px 2px 6px">${pick ? `${M}월 ${pick}일 생일 ${shown.length}명 <small class="muted">· 날짜를 다시 누르면 전체</small>` : `${M}월 생일 ${items.length}명`}</h3>`;
+  if (!shown.length) g += '<div class="muted">이 달에는 생일인 아이가 없어요.</div>';
+  shown.forEach(x => {
+    const dt = new Date(Y, M - 1, x.d), isToday = Y === tY && M === tM && x.d === tD, thisWeek = dt >= wk && dt <= wkEnd;
+    g += `<div class="card row" style="align-items:center;gap:10px">${avatar(x.s)}<div class="grow"><b>${esc(displayName(x.s))}</b>${x.s.nameEn && x.s.nameKo ? ` <small class="muted">${esc(x.s.nameEn)}</small>` : ''}
+      <div class="muted" style="font-size:13px">${M}월 ${x.d}일 (${WD[dt.getDay()]}) · ${esc(className(classOf(x.s)).ko)} · 만 ${x.age}살</div></div>
+      ${isToday || thisWeek ? `<span class="bd-badge">${isToday ? '🎉 오늘' : '이번 주'}</span>` : ''}</div>`;
+  });
+  if (noBirth) g += `<div class="muted" style="margin-top:10px;font-size:12px">출생일이 없는 아이 ${noBirth}명은 달력에 안 나와요. 전체 명단의 '누락 정보'에서 찾아 넣을 수 있어요.</div>`;
+  $('#main').innerHTML = state.roster ? g : '<div class="empty">명단을 불러오는 중…</div>';
+}
+
 function renderStudents() {
   const q = state.stuQuery.trim().toLowerCase();
   // 이 반 학생 + 미분류 학생만 (미분류 방에서는 모두)
@@ -2161,7 +2214,7 @@ function studentDialog(st) {
 function settingsDialog() {
   const c = cfg();
   dialog(`<h2>설정</h2>
-    ${state.group ? '' : `<button class="btn ghost" id="faceAtt" style="width:100%;margin-bottom:8px">📷 사진으로 출석 · 📡 실시간 출석</button><button class="btn ghost" id="allStu" style="width:100%;margin-bottom:10px">👥 전체 명단</button>`}
+    ${state.group ? '' : `<button class="btn ghost" id="bday" style="width:100%;margin-bottom:8px">🎂 생일 달력</button><button class="btn ghost" id="faceAtt" style="width:100%;margin-bottom:8px">📷 사진으로 출석 · 📡 실시간 출석</button><button class="btn ghost" id="allStu" style="width:100%;margin-bottom:10px">👥 전체 명단</button>`}
     <label class="field"><span>GitHub 토큰 (관리자에게 받은 것)</span><input id="s_token" type="password" autocomplete="off" placeholder="${c.token ? '저장됨 · 바꿀 때만 입력' : 'github_pat_…'}"></label>
     <label class="field"><span>내 이름 (기록 이력에 표시, 선택)</span><input id="s_who" value="${esc(c.who)}"></label>
     <details><summary class="muted">저장소 (보통 바꿀 필요 없음)</summary>
@@ -2175,6 +2228,7 @@ function settingsDialog() {
     el.querySelector('#cancel').onclick = close;
     // 처음 화면 ☰ → 전체 명단 (아이들 · 성인 · HG Adult)
     el.querySelector('#faceAtt')?.addEventListener('click', () => { close(); openFace(); });
+    el.querySelector('#bday')?.addEventListener('click', () => { close(); state.group = 'BDAY'; state.bdYm = null; state.bdPick = null; render(); });
     el.querySelector('#allStu')?.addEventListener('click', () => { close(); state.group = 'ALL'; state.tab = 'students'; render(); });
     el.querySelector('#forget')?.addEventListener('click', () => {
       if (!confirm('이 기기의 토큰과 저장된 기록 사본을 지울까요? (저장소의 기록은 그대로예요)')) return;
@@ -2203,7 +2257,7 @@ document.addEventListener('click', e => {
   if (img) photoViewer(img.src); else toast('사진을 불러오는 중이에요. 잠시 뒤 다시 눌러 주세요.');
 }, true);
 document.addEventListener('click', e => {
-  const t = e.target.closest('button, [data-edit], [data-aedit], [data-hedit], [data-attlist]');
+  const t = e.target.closest('button, [data-edit], [data-aedit], [data-hedit], [data-attlist], .bd-cell[data-act]');
   if (!t) return;
   const ds = t.dataset;
   if (ds.attlist) { attendanceCheck(ds.attlist); return; }
@@ -2244,6 +2298,10 @@ document.addEventListener('click', e => {
     case 'settings': settingsDialog(); break;
     case 'home': state.group = null; state.introPage = 'home'; LS.del('group'); render(); break;
     case 'face': openFace(); break;
+    case 'bdPrev': { let [y, m] = state.bdYm; m--; if (m < 1) { m = 12; y--; } state.bdYm = [y, m]; state.bdPick = null; render(); break; }
+    case 'bdNext': { let [y, m] = state.bdYm; m++; if (m > 12) { m = 1; y++; } state.bdYm = [y, m]; state.bdPick = null; render(); break; }
+    case 'bdNow': state.bdYm = null; state.bdPick = null; render(); break;
+    case 'bdPick': { const d = +t.dataset.d; state.bdPick = state.bdPick === d ? null : d; render(); break; }
     case 'faceLive': openFace({ live: true }); break;
     case 'attPrev': state.attDate = addDays(state.attDate, -7); render(); break;
     case 'attNext': state.attDate = addDays(state.attDate, 7); render(); break;
