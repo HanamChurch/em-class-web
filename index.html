@@ -239,7 +239,7 @@ table.grid th:first-child, table.grid td:first-child { text-align: left; positio
 
 <script>
 'use strict';
-const APP_VERSION = '1.14.0';
+const APP_VERSION = '1.15.0';
 const SHARED_PATH = 'shared/class-data.json';
 const ADULTS_PATH = 'shared/adults.json'; // 성인 명단 (안드로이드 AdultFile 과 같은 형식)
 const ROSTER_PATH = 'roster.json';
@@ -1086,6 +1086,7 @@ function attendanceHtml() {
     <div class="att-date"><button data-act="attPrev" aria-label="지난주">‹</button>
       <div class="lbl">${esc(d.slice(0, 4))}년 ${fmtMD(d)}<small>눌러서 날짜 바꾸기</small><input type="date" id="attDate" value="${d}"></div>
       <button data-act="attNext" aria-label="다음 주">›</button></div>
+    <div class="row" style="gap:8px;margin:0 0 10px"><button class="btn primary grow" data-act="faceLive" style="padding:12px">📡 실시간 출석</button><button class="btn ghost grow" data-act="face" style="padding:12px;background:rgba(255,255,255,.9)">📷 사진으로 출석</button></div>
     <div class="att-card big" style="--c:#FFE9B0" data-attlist="total"><b>전체</b><span>Total${ready ? ` · HG Kids ${n.hgKids} + HG Adult ${n.hgAdult}` : ''}</span><em>${v('total')}</em></div>
     <div class="att-card" style="--c:#8AB6FF" data-attlist="hgKids"><b>HG Kids</b><span>아이들 + 성인</span><em>${v('hgKids')}</em>${ready ? lines([['아이들', n.kids.length], ...n.adultKinds]) : ''}</div>
     <div class="att-card" style="--c:#C9A7FF" data-attlist="hgAdult"><b>HG Adult</b><span>어른 예배</span><em>${v('hgAdult')}</em>${ready ? lines(n.hgKinds) : ''}</div>
@@ -1188,6 +1189,84 @@ function attendanceCheck(kind) {
     el.querySelector('[data-close]').onclick = close;
     paint();
   });
+}
+
+// ── 사진으로 출석 · 실시간 출석 (face/face.js, 얼굴 인식은 브라우저 안에서만) ──
+/** 한 사람의 출석 넣기/빼기. kid: 반모임 '출석'(출석 포인트 포함), adult: 성인 명단 '참석', hg: HG Adult 명단 '참석' */
+function setPersonAttend(m, d, on) {
+  if (m.kid) {
+    const c = cats().find(x => x.code === 'ATTEND' && x.active !== false) || cats().find(x => x.code === 'ATTEND');
+    if (!c) { toast("'출석' 항목을 찾을 수 없어요."); return; }
+    const st = studentMap().get(m.uid); if (!st) return;
+    if (on) { if (!getEntry(d, st.uid, c.uid)) setEntry(d, st.uid, c.uid, forGroup(c, classOf(st)).points || c.points || 1); }
+    else { const attIds = new Set(cats().filter(x => x.code === 'ATTEND').map(x => x.uid)); state.shared.entries = state.shared.entries.filter(e => !(e.d === d && e.s === st.uid && attIds.has(e.c))); markDirty(); render(); }
+  } else if (m.adult) {
+    const cur = state.adults || normAdults(null); const has = cur.attend.some(x => x.d === d && x.a === m.uid);
+    if (has === on) return;
+    state.adults = { ...cur, attend: on ? [...cur.attend, { d, a: m.uid }] : cur.attend.filter(x => !(x.d === d && x.a === m.uid)) };
+    markAdultsDirty(); render();
+  } else hgUpdate(cur => { const has = cur.attend.some(x => x.d === d && x.a === m.uid); return has === on ? cur : { ...cur, attend: on ? [...cur.attend, { d, a: m.uid }] : cur.attend.filter(x => !(x.d === d && x.a === m.uid)) }; });
+}
+/** 명단 사진: 이 기기 보관본, 없으면 저장소에서 받아 보관 */
+async function photoBlob(c, path, hash) {
+  if (!path || !hash) return null;
+  let blob = await idbGet(hash).catch(() => null);
+  if (!blob) { blob = await ghGetBlob(c, path); if (blob) await idbPut(hash, blob).catch(() => {}); }
+  return blob;
+}
+async function openFace(opts = {}) {
+  if (!state.shared) { toast('기록을 불러온 뒤 쓸 수 있어요.'); return; }
+  // 얼굴인식 제외 목록 (안드로이드 앱에서 정함): 읽기만
+  let excluded = new Set();
+  try { const got = await ghGetText(dataCfg(), 'shared/face-consent.json'); if (got) excluded = new Set((JSON.parse(got.text).list || []).filter(x => x.ok === false).map(x => x.id)); }
+  catch { toast('제외 목록을 받지 못했어요. 잠시 뒤 다시 해 주세요.'); return; }
+  try { if (!window.EmFace) await new Promise((res, rej) => { const sc = document.createElement('script'); sc.src = 'face/face.js?v=' + APP_VERSION; sc.onload = res; sc.onerror = rej; document.head.appendChild(sc); }); }
+  catch { toast('사진으로 출석 화면을 열 수 없어요. 인터넷 연결을 확인해 주세요.'); return; }
+  const ctx = {
+    sunday: () => sundayOf(todayStr()),
+    toast, idbGet: k => idbGet(k).catch(() => null), idbPut: (k, v) => idbPut(k, v).catch(() => {}),
+    members(worship) {
+      const out = [];
+      const h = state.hg || normHg(null), f = state.adults || normAdults(null);
+      const hgFrom = new Map(h.people.filter(p => p.from).map(p => [p.from, p]));
+      const ex = (id, alias) => excluded.has(id) || (!!alias && excluded.has(alias));
+      if (worship === 0) {
+        const order = CLASSES.map(c => c.id);
+        students().filter(st => st.active !== false && st.uid).sort((a, b) => order.indexOf(classOf(a)) - order.indexOf(classOf(b)) || cmp(displayName(a), displayName(b))).forEach(st => {
+          const img = st.media && st.mediaHash && st.mediaType !== 'video';
+          out.push({ id: 's:' + st.uid, uid: st.uid, kid: true, name: displayName(st), group: className(classOf(st)).ko, excluded: ex('s:' + st.uid),
+            hash: img ? st.mediaHash : '', photo: () => photoBlob(rosterCfg(), st.media, st.mediaHash), avatar: () => avatar(st) });
+        });
+        const kn = new Map(f.kinds.map(k => [k.id, k.name])), ko = f.kinds.map(k => k.id);
+        const ki = a => { const i = ko.indexOf(a.kind); return i < 0 ? 999 : i; };
+        f.adults.filter(a => a.active).sort((a, b) => ki(a) - ki(b) || cmp(a.name, b.name)).forEach(a => {
+          const linked = hgFrom.get(a.uid);
+          let ph = adultPhotoOf(a.uid); ph = ph?.hash ? { path: ph.photo, hash: ph.hash } : linked?.photoHash ? { path: linked.photo, hash: linked.photoHash } : null;
+          const alias = linked ? 'h:' + linked.uid : '';
+          out.push({ id: 'a:' + a.uid, uid: a.uid, adult: true, name: a.name, group: '성인 · ' + (kn.get(a.kind) || '기타'), excluded: ex('a:' + a.uid, alias),
+            hash: ph?.hash || '', photo: () => photoBlob(dataCfg(), ph?.path, ph?.hash), avatar: () => adultAvatar(a) });
+        });
+      } else {
+        const hk = new Map(h.kinds.map(k => [k.id, hgLabel(h.kinds, k.id)])), ho = hgOrdered(h.kinds).map(k => k.id);
+        const hi = p => { const i = ho.indexOf(p.kind); return i < 0 ? 999 : i; };
+        h.people.filter(p => p.active).sort((a, b) => hi(a) - hi(b) || cmp(a.name, b.name)).forEach(p => {
+          let ph = p.photoHash ? { path: p.photo, hash: p.photoHash } : null;
+          if (!ph && p.from) { const ap = adultPhotoOf(p.from); if (ap?.hash) ph = { path: ap.photo, hash: ap.hash }; }
+          const alias = p.from ? 'a:' + p.from : '';
+          out.push({ id: 'h:' + p.uid, uid: p.uid, hg: true, name: p.name, group: hk.get(p.kind) || 'HG Adult', excluded: ex('h:' + p.uid, alias),
+            hash: ph?.hash || '', photo: () => photoBlob(dataCfg(), ph?.path, ph?.hash), avatar: () => hgAvatar(p) });
+        });
+      }
+      return out;
+    },
+    already(m, d) {
+      if (m.kid) { const attIds = new Set(cats().filter(c => c.code === 'ATTEND').map(c => c.uid)); return (state.shared?.entries || []).some(e => e.d === d && e.s === m.uid && attIds.has(e.c)); }
+      if (m.adult) return (state.adults?.attend || []).some(x => x.d === d && x.a === m.uid);
+      return (state.hg?.attend || []).some(x => x.d === d && x.a === m.uid);
+    },
+    apply(list, d) { list.forEach(m => setPersonAttend(m, d, true)); },
+  };
+  EmFace.open(ctx, { date: state.introPage === 'attend' ? state.attDate : sundayOf(todayStr()), ...opts });
 }
 
 function classesHtml(counts) {
@@ -2081,7 +2160,7 @@ function studentDialog(st) {
 function settingsDialog() {
   const c = cfg();
   dialog(`<h2>설정</h2>
-    ${state.group ? '' : `<button class="btn ghost" id="allStu" style="width:100%;margin-bottom:10px">👥 전체 명단</button>`}
+    ${state.group ? '' : `<button class="btn ghost" id="faceAtt" style="width:100%;margin-bottom:8px">📷 사진으로 출석 · 📡 실시간 출석</button><button class="btn ghost" id="allStu" style="width:100%;margin-bottom:10px">👥 전체 명단</button>`}
     <label class="field"><span>GitHub 토큰 (관리자에게 받은 것)</span><input id="s_token" type="password" autocomplete="off" placeholder="${c.token ? '저장됨 · 바꿀 때만 입력' : 'github_pat_…'}"></label>
     <label class="field"><span>내 이름 (기록 이력에 표시, 선택)</span><input id="s_who" value="${esc(c.who)}"></label>
     <details><summary class="muted">저장소 (보통 바꿀 필요 없음)</summary>
@@ -2094,6 +2173,7 @@ function settingsDialog() {
     <div class="btns">${c.token ? '<button class="btn danger" id="forget">이 기기에서 지우기</button>' : ''}<button class="btn ghost" id="cancel">닫기</button><button class="btn primary" id="ok">저장</button></div>`, (el, close) => {
     el.querySelector('#cancel').onclick = close;
     // 처음 화면 ☰ → 전체 명단 (아이들 · 성인 · HG Adult)
+    el.querySelector('#faceAtt')?.addEventListener('click', () => { close(); openFace(); });
     el.querySelector('#allStu')?.addEventListener('click', () => { close(); state.group = 'ALL'; state.tab = 'students'; render(); });
     el.querySelector('#forget')?.addEventListener('click', () => {
       if (!confirm('이 기기의 토큰과 저장된 기록 사본을 지울까요? (저장소의 기록은 그대로예요)')) return;
@@ -2153,6 +2233,8 @@ document.addEventListener('click', e => {
   switch (ds.act) {
     case 'settings': settingsDialog(); break;
     case 'home': state.group = null; state.introPage = 'home'; LS.del('group'); render(); break;
+    case 'face': openFace(); break;
+    case 'faceLive': openFace({ live: true }); break;
     case 'attPrev': state.attDate = addDays(state.attDate, -7); render(); break;
     case 'attNext': state.attDate = addDays(state.attDate, 7); render(); break;
     case 'sync': syncNow(false); break;
