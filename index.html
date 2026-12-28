@@ -51,6 +51,11 @@ input, textarea, select { font: inherit; color: inherit; }
 #intro .intro-back { display: flex; align-items: center; gap: 8px; }
 #intro .intro-back button { color: #fff; background: none; border: 0; font-size: 15px; padding: 6px 4px; }
 #intro .intro-back h2 { margin: 0; }
+/* 안쪽 페이지: 로고 + 제목을 왼쪽 위 EM CLASS 자리로 (해 로고와 겹치지 않게, 웹 1.20.0) */
+#intro .intro-back { position: fixed; left: 14px; top: calc(var(--safe-top) + 12px); z-index: 3; }
+#intro .intro-back h2 { font-size: 18px; }
+#intro.sub h1.brand { display: none; }
+#intro.sub .pick { padding-top: 72px; } /* 제목 줄이 있던 자리 + 해 로고 아래로 */
 #intro .att-date { display: flex; align-items: center; background: rgba(255,255,255,.14); border-radius: 18px; padding: 4px; }
 #intro .att-date > button { color: #fff; background: none; border: 0; font-size: 26px; padding: 6px 14px; }
 #intro .att-date .lbl { position: relative; flex: 1; text-align: center; font-size: 17px; font-weight: 700; padding: 8px 0; }
@@ -258,7 +263,7 @@ table.grid th:first-child, table.grid td:first-child { text-align: left; positio
 
 <script>
 'use strict';
-const APP_VERSION = '1.19.0';
+const APP_VERSION = '1.20.0';
 const SHARED_PATH = 'shared/class-data.json';
 const ADULTS_PATH = 'shared/adults.json'; // 성인 명단 (안드로이드 AdultFile 과 같은 형식)
 const ROSTER_PATH = 'roster.json';
@@ -1043,6 +1048,7 @@ function renderSync() {
 function renderIntro() {
   $('#app').classList.add('hidden'); $('#intro').classList.remove('hidden');
   $('#ver').textContent = '웹 v' + APP_VERSION; // 안드로이드 앱(앱 v1.x)과 헷갈리지 않게
+  $('#intro').classList.toggle('sub', state.introPage !== 'home'); // 안쪽 페이지는 왼쪽 위에 로고 + 제목
   const counts = {};
   for (const s of students()) if (s.active !== false) counts[classOf(s)] = (counts[classOf(s)] || 0) + 1;
   const hasToken = !!cfg().token;
@@ -1078,7 +1084,7 @@ function matchesQuery(q, ...fields) {
 /** 첫 화면 🔍: 모든 반 학생과 성인을 한 번에 찾기. 누르면 정보 창 */
 function searchHtml() {
   const q = state.searchQuery;
-  let html = `<div class="intro-back"><button class="home-logo" data-intro="home" aria-label="처음 화면으로"><img src="logo.png" alt=""></button><button data-intro="home">‹ 처음</button><h2>전체 검색</h2></div>
+  let html = `<div class="intro-back"><button class="home-logo" data-intro="home" aria-label="처음 화면으로"><img src="logo.png" alt=""></button><h2>전체 검색</h2></div>
     <div class="search"><span>🔍</span><input id="allSearch" placeholder="이름·학교·전화번호·자녀 이름" value="${esc(q)}" autocomplete="off"></div>
     <div class="sres"><button class="chip ${state.searchInactive ? 'on' : ''}" data-act="searchInactive">비활성 포함</button>`;
   if (!q.trim()) return html + `<div class="empty">찾을 이름이나 학교, 전화번호를 입력하세요.<br>모든 반 학생과 성인을 함께 찾아요.</div></div>`;
@@ -1171,7 +1177,7 @@ function attendanceHtml() {
   const ready = !!state.shared;
   const n = attendanceCount(d);
   const v = k => ready ? ({ total: n.total, hgKids: n.hgKids, hgAdult: n.hgAdult, kids: n.kids.length, adults: n.adults.length + n.extra })[k] + '명' : '–';
-  return `<div class="intro-back"><button class="home-logo" data-intro="home" aria-label="처음 화면으로"><img src="logo.png" alt=""></button><button data-intro="home">‹ 처음</button><h2>참석현황</h2></div>
+  return `<div class="intro-back"><button class="home-logo" data-intro="home" aria-label="처음 화면으로"><img src="logo.png" alt=""></button><h2>참석현황</h2></div>
     <div class="att-date"><button data-act="attPrev" aria-label="지난주">‹</button>
       <div class="lbl">${esc(d.slice(0, 4))}년 ${fmtMD(d)}<small>눌러서 날짜 바꾸기</small><input type="date" id="attDate" value="${d}"></div>
       <button data-act="attNext" aria-label="다음 주">›</button></div>
@@ -1184,7 +1190,7 @@ function attendanceHtml() {
 /** 처음 화면 '출석체크': 명단으로 체크(전체 · HG Kids · HG Adult)와 사진으로 출석 · 실시간 출석 (웹 1.18.0) */
 function checkHtml() {
   const btn = (kind, c, nm, en) => `<button class="class-btn" style="--c:${c}" data-attcheck="${kind}"><span class="dot"></span><span><div class="nm">${nm}</div><div class="en">${en}</div></span><span class="n">›</span></button>`;
-  return `<div class="intro-back"><button class="home-logo" data-intro="home" aria-label="처음 화면으로"><img src="logo.png" alt=""></button><button data-intro="home">‹ 처음</button><h2>출석체크</h2></div>
+  return `<div class="intro-back"><button class="home-logo" data-intro="home" aria-label="처음 화면으로"><img src="logo.png" alt=""></button><h2>출석체크</h2></div>
     <div class="hg-sec">명단으로 체크</div>
     ${btn('total', '#FFE9B0', '전체', '아이들 · 성인 · HG Adult')}
     ${btn('hgKids', '#8AB6FF', 'HG Kids', '아이들 + 성인')}
@@ -1382,7 +1388,7 @@ async function openFace(opts = {}) {
 }
 
 function classesHtml(counts) {
-  let html = '<div class="intro-back"><button class="home-logo" data-intro="home" aria-label="처음 화면으로"><img src="logo.png" alt=""></button><button data-intro="home">‹ 처음</button><h2>반을 선택하세요</h2></div><div class="hg-sec">HG Kids</div>';
+  let html = '<div class="intro-back"><button class="home-logo" data-intro="home" aria-label="처음 화면으로"><img src="logo.png" alt=""></button><h2>반을 선택하세요</h2></div><div class="hg-sec">HG Kids</div>';
   for (const c of CLASSES) {
     const n = counts[c.id] || 0;
     if (c.id === 'UNASSIGNED' && !n) continue;
