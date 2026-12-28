@@ -247,7 +247,7 @@ table.grid th:first-child, table.grid td:first-child { text-align: left; positio
 
 <script>
 'use strict';
-const APP_VERSION = '1.17.0';
+const APP_VERSION = '1.18.0';
 const SHARED_PATH = 'shared/class-data.json';
 const ADULTS_PATH = 'shared/adults.json'; // 성인 명단 (안드로이드 AdultFile 과 같은 형식)
 const ROSTER_PATH = 'roster.json';
@@ -561,7 +561,7 @@ const state = {
   group: LS.get('group', null),
   tab: 'meeting',
   date: sundayOf(todayStr()),
-  introPage: 'home', attDate: sundayOf(todayStr()), // 첫 화면: home(반 선택·참석현황) / classes / attend / search
+  introPage: 'home', attDate: sundayOf(todayStr()), // 첫 화면: home(반 선택·출석체크·참석현황) / classes / check / attend / search
   searchQuery: '', searchInactive: false, // 전체 검색
   month: todayStr().slice(0, 7),
   reviewMode: 0, reviewDate: null,
@@ -1037,11 +1037,14 @@ function renderIntro() {
   const hasToken = !!cfg().token;
   let html = '';
   if (state.introPage === 'attend') html = attendanceHtml();
+  else if (state.introPage === 'check') html = checkHtml();
   else if (state.introPage === 'search') html = searchHtml();
   else if (state.introPage !== 'classes') {
-    // 처음: 반 선택 · 참석현황 두 묶음
+    // 처음: 반 선택 · 출석체크 · 참석현황 세 묶음
     html = `<div class="home-gap"></div><button class="class-btn group-btn" style="--c:#8AB6FF" data-intro="classes"><span class="dot"></span>
       <span><div class="nm">반 선택</div><div class="en">Classes · 반별 반모임 · 성인 명단</div></span><span class="n">›</span></button>
+      <button class="class-btn group-btn" style="--c:#FFB38A" data-intro="check"><span class="dot"></span>
+      <span><div class="nm">출석체크</div><div class="en">Check-in · 명단으로 체크 · 사진으로 출석</div></span><span class="n">›</span></button>
       <button class="class-btn group-btn" style="--c:#7FC8A9" data-intro="attend"><span class="dot"></span>
       <span><div class="nm">참석현황</div><div class="en">Attendance · 날짜별 참석 인원</div></span><span class="n">›</span></button>`;
   } else html = classesHtml(counts);
@@ -1161,14 +1164,26 @@ function attendanceHtml() {
     <div class="att-date"><button data-act="attPrev" aria-label="지난주">‹</button>
       <div class="lbl">${esc(d.slice(0, 4))}년 ${fmtMD(d)}<small>눌러서 날짜 바꾸기</small><input type="date" id="attDate" value="${d}"></div>
       <button data-act="attNext" aria-label="다음 주">›</button></div>
-    <div class="row" style="gap:8px;margin:0 0 10px"><button class="btn primary grow" data-act="faceLive" style="padding:12px">📡 실시간 출석</button><button class="btn ghost grow" data-act="face" style="padding:12px;background:rgba(255,255,255,.9)">📷 사진으로 출석</button></div>
     <div class="att-card big" style="--c:#FFE9B0" data-attlist="total"><b>전체</b><span>Total${ready ? ` · HG Kids ${n.hgKids} + HG Adult ${n.hgAdult}` : ''}</span><em>${v('total')}</em></div>
     <div class="att-card" style="--c:#8AB6FF" data-attlist="hgKids"><b>HG Kids</b><span>아이들 + 성인</span><em>${v('hgKids')}</em>${ready ? lines([['아이들', n.kids.length], ...n.adultKinds]) : ''}</div>
     <div class="att-card" style="--c:#C9A7FF" data-attlist="hgAdult"><b>HG Adult</b><span>어른 예배</span><em>${v('hgAdult')}</em>${ready ? lines(n.hgKinds) : ''}</div>
-    <div class="att-note">${ready ? "카드를 누르면 그날 명단이 나와 바로 출석 체크할 수 있어요. 아이들은 반모임의 '출석', 성인은 성인 명단의 '참석', HG Adult 는 HG Adult 명단의 '참석'으로 셉니다." + (n.overlap ? ` 두 예배에 모두 온 분(${n.overlap}명)은 예배마다 한 번씩 셉니다.` : '') + (n.hgDual ? ` HG Adult 겸직(${n.hgDual}명)은 카테고리마다 세고, 합계에는 한 번만 셉니다.` : '') : '기록을 불러오면 인원이 보여요.'}</div>`;
+    <div class="att-note">${ready ? "카드를 누르면 그날 참석한 사람 명단이 나와요. 출석 체크는 처음 화면의 '출석체크'에서 해요. 아이들은 반모임의 '출석', 성인은 성인 명단의 '참석', HG Adult 는 HG Adult 명단의 '참석'으로 셉니다." + (n.overlap ? ` 두 예배에 모두 온 분(${n.overlap}명)은 예배마다 한 번씩 셉니다.` : '') + (n.hgDual ? ` HG Adult 겸직(${n.hgDual}명)은 카테고리마다 세고, 합계에는 한 번만 셉니다.` : '') : '기록을 불러오면 인원이 보여요.'}</div>`;
 }
 
-/** 참석현황에서 숫자를 누르면 그날 명단 */
+/** 처음 화면 '출석체크': 명단으로 체크(전체 · HG Kids · HG Adult)와 사진으로 출석 · 실시간 출석 (웹 1.18.0) */
+function checkHtml() {
+  const btn = (kind, c, nm, en) => `<button class="class-btn" style="--c:${c}" data-attcheck="${kind}"><span class="dot"></span><span><div class="nm">${nm}</div><div class="en">${en}</div></span><span class="n">›</span></button>`;
+  return `<div class="intro-back"><button data-intro="home">‹ 처음</button><h2>출석체크</h2></div>
+    <div class="hg-sec">명단으로 체크</div>
+    ${btn('total', '#FFE9B0', '전체', '아이들 · 성인 · HG Adult')}
+    ${btn('hgKids', '#8AB6FF', 'HG Kids', '아이들 + 성인')}
+    ${btn('hgAdult', '#C9A7FF', 'HG Adult', '어른 예배')}
+    <div class="hg-sec">사진으로 출석</div>
+    <div class="row" style="gap:8px"><button class="btn primary grow" data-act="faceLive" style="padding:12px">📡 실시간 출석</button><button class="btn ghost grow" data-act="face" style="padding:12px;background:rgba(255,255,255,.9)">📷 사진으로 출석</button></div>
+    <div class="att-note">명단으로 체크: 체크 칸을 누르면 바로 저장되고, 이름을 누르면 그 사람 정보 창이 열려요. 아이들은 반모임의 '출석'(출석 포인트 포함), 성인은 성인 명단의 '참석', HG Adult 는 HG Adult 명단의 '참석'과 같아요.</div>`;
+}
+
+/** 참석현황에서 카드를 누르면 그날 참석한 사람 명단 (보기만) */
 function attendanceList(kind) {
   if (!state.shared) return;
   const n = attendanceCount(state.attDate);
@@ -1181,7 +1196,7 @@ function attendanceList(kind) {
 }
 
 /**
- * 참석현황 카드를 누르면 그날 명단 전체를 체크 목록으로 (안드로이드 AttendCheckScreen 과 같음). 누르면 바로 저장.
+ * 출석체크 → 명단으로 체크: 그날 명단 전체를 체크 목록으로 (안드로이드 AttendCheckScreen 과 같음). 체크 칸을 누르면 바로 저장, 이름을 누르면 정보 창.
  * 아이들: 반모임 '출석'(출석 포인트 포함), 성인: 성인 명단 '참석', HG Adult: HG Adult 명단 '참석'
  */
 function attendanceCheck(kind) {
@@ -1229,11 +1244,11 @@ function attendanceCheck(kind) {
       markAdultsDirty(); render();
     } else hgUpdate(cur => ({ ...cur, attend: m.on ? cur.attend.filter(x => !(x.d === d && x.a === m.hg)) : [...cur.attend, { d, a: m.hg }] }));
   };
-  dialog(`<h3 id="ckT"></h3><div class="row" style="gap:6px;align-items:center"><button class="btn ghost" id="ckPrev" aria-label="지난주">‹</button><b class="grow" id="ckD" style="text-align:center"></b><button class="btn ghost" id="ckNext" aria-label="다음 주">›</button></div>
+  dialog(`<div class="row" style="align-items:center"><h3 id="ckT" class="grow" style="margin:0"></h3><button class="btn ghost" id="ckHome" aria-label="처음">🏠</button></div><div class="row" style="gap:6px;align-items:center"><button class="btn ghost" id="ckPrev" aria-label="지난주">‹</button><b class="grow" id="ckD" style="text-align:center"></b><button class="btn ghost" id="ckNext" aria-label="다음 주">›</button></div>
     <input id="ckQ" placeholder="이름 · 반 검색" style="width:100%;margin:8px 0;padding:8px;border-radius:8px;border:1px solid var(--line, #ccc)">
     <div class="row" id="ckF" style="gap:6px;flex-wrap:wrap"></div>
     <div id="ckL" style="margin:8px 0;max-height:52vh;overflow:auto"></div>
-    <div class="muted" style="font-size:12px">누르면 바로 저장돼요. 아이들은 반모임 '출석'(출석 포인트 포함)과 같고, 성인·HG Adult 는 명단의 '참석'과 같아요.</div>
+    <div class="muted" style="font-size:12px">체크 칸을 누르면 바로 저장돼요. 이름을 누르면 정보 창이 열려요. 아이들은 반모임 '출석'(출석 포인트 포함)과 같고, 성인·HG Adult 는 명단의 '참석'과 같아요.</div>
     <div class="row"><span class="grow"></span><button class="btn" data-close>닫기</button></div>`, (el, close) => {
     let list = [];
     const paint = () => {
@@ -1248,23 +1263,33 @@ function attendanceCheck(kind) {
       let html = '', sec = '';
       for (const m of vis) {
         if (m.sec !== sec) { sec = m.sec; const all = vis.filter(x => x.sec === sec); html += `<div class="hg-sec" style="margin:10px 0 4px;font-weight:700">${esc(sec)} · 출석 ${all.filter(x => x.on).length} / ${all.length}</div>`; }
-        html += `<label class="card row" data-ck="${esc(m.key)}" style="cursor:pointer;align-items:center;gap:10px;margin:4px 0">${m.av()}<div class="grow"><div class="nm"><b>${esc(m.name)}</b></div><div class="muted" style="font-size:12px">${esc(m.sub)}</div></div><input type="checkbox" ${m.on ? 'checked' : ''} style="width:22px;height:22px"></label>`;
+        html += `<div class="card row" data-ck="${esc(m.key)}" style="cursor:pointer;align-items:center;gap:10px;margin:4px 0">${m.av()}<div class="grow"><div class="nm"><b>${esc(m.name)}</b></div><div class="muted" style="font-size:12px">${esc(m.sub)}</div></div><span class="ck-box" style="padding:8px;margin:-8px"><input type="checkbox" ${m.on ? 'checked' : ''} style="width:22px;height:22px;pointer-events:none"></span></div>`;
       }
       el.querySelector('#ckL').innerHTML = html || `<div class="muted">${list.length ? '맞는 사람이 없어요.' : '명단이 비어 있어요.'}</div>`;
     };
     el.querySelector('#ckL').addEventListener('click', e => {
       const row = e.target.closest('[data-ck]'); if (!row) return;
       e.preventDefault();
-      const m = list.find(x => x.key === row.dataset.ck); if (m) { toggle(m); paint(); }
+      const m = list.find(x => x.key === row.dataset.ck); if (!m) return;
+      // 체크 칸 → 출석 넣고 빼기, 그 밖(이름·카드) → 그 사람 정보 창
+      if (e.target.closest('.ck-box')) { toggle(m); paint(); return; }
+      if (m.kid) studentDialog(m.kid);
+      else if (m.adult) adultDialog((state.adults?.adults || []).find(a => a.uid === m.adult));
+      else if (m.hg) hgDialog((state.hg?.people || []).find(p => p.uid === m.hg));
     });
     el.querySelector('#ckF').addEventListener('click', e => { const b = e.target.closest('[data-ckf]'); if (b) { show = +b.dataset.ckf; paint(); } });
     el.querySelector('#ckQ').addEventListener('input', e => { q = e.target.value.trim(); paint(); });
     el.querySelector('#ckPrev').onclick = () => { state.attDate = addDays(state.attDate, -7); render(); paint(); };
     el.querySelector('#ckNext').onclick = () => { state.attDate = addDays(state.attDate, 7); render(); paint(); };
     el.querySelector('[data-close]').onclick = close;
+    el.querySelector('#ckHome').onclick = () => { close(); goHome(); };
+    // 정보 창을 닫고 돌아오면 (고친 이름·사진으로) 다시 그림
+    new MutationObserver((_, obs) => { if (!el.isConnected) obs.disconnect(); else if (el === document.body.lastElementChild) paint(); }).observe(document.body, { childList: true });
     paint();
   });
 }
+/** 🏠: 어느 화면에서든 처음 화면으로 */
+function goHome() { document.getElementById('fx')?.remove(); state.group = null; state.introPage = 'home'; LS.del('group'); render(); }
 
 // ── 사진으로 출석 · 실시간 출석 (face/face.js, 얼굴 인식은 브라우저 안에서만) ──
 /** 한 사람의 출석 넣기/빼기. kid: 반모임 '출석'(출석 포인트 포함), adult: 성인 명단 '참석', hg: HG Adult 명단 '참석' */
@@ -1299,6 +1324,7 @@ async function openFace(opts = {}) {
   catch { toast('사진으로 출석 화면을 열 수 없어요. 인터넷 연결을 확인해 주세요.'); return; }
   const ctx = {
     sunday: () => sundayOf(todayStr()),
+    home: () => goHome(),
     toast, idbGet: k => idbGet(k).catch(() => null), idbPut: (k, v) => idbPut(k, v).catch(() => {}),
     members(worship) {
       const out = [];
@@ -1341,7 +1367,7 @@ async function openFace(opts = {}) {
     },
     apply(list, d) { list.forEach(m => setPersonAttend(m, d, true)); },
   };
-  EmFace.open(ctx, { date: state.introPage === 'attend' ? state.attDate : sundayOf(todayStr()), ...opts });
+  EmFace.open(ctx, { date: sundayOf(todayStr()), ...opts });
 }
 
 function classesHtml(counts) {
@@ -2353,11 +2379,12 @@ document.addEventListener('click', e => {
   if (img) photoViewer(img.src); else toast('사진을 불러오는 중이에요. 잠시 뒤 다시 눌러 주세요.');
 }, true);
 document.addEventListener('click', e => {
-  const t = e.target.closest('button, [data-edit], [data-aedit], [data-hedit], [data-attlist], .bd-cell[data-act]');
+  const t = e.target.closest('button, [data-edit], [data-aedit], [data-hedit], [data-attlist], [data-attcheck], .bd-cell[data-act]');
   if (!t) return;
   const ds = t.dataset;
-  if (ds.attlist) { attendanceCheck(ds.attlist); return; }
-  if (ds.intro) { state.introPage = ds.intro; if (ds.intro === 'attend') state.attDate = sundayOf(todayStr()); render(); return; }
+  if (ds.attlist) { attendanceList(ds.attlist); return; }
+  if (ds.attcheck) { attendanceCheck(ds.attcheck); return; }
+  if (ds.intro) { state.introPage = ds.intro; if (ds.intro === 'attend' || ds.intro === 'check') state.attDate = sundayOf(todayStr()); render(); return; }
   if (ds.pick) { state.group = ds.pick; LS.set('group', ds.pick); state.tab = 'meeting'; render(); if (cfg().token) syncNow(true); return; }
   if (ds.tab) { state.tab = ds.tab; render(); $('#main').scrollTop = 0; return; }
   if (ds.check) {
@@ -2392,7 +2419,7 @@ document.addEventListener('click', e => {
   if (ds.hnation !== undefined) { state.hgNation = state.hgNation === ds.hnation ? '' : ds.hnation; render(); return; }
   switch (ds.act) {
     case 'settings': settingsDialog(); break;
-    case 'home': state.group = null; state.introPage = 'home'; LS.del('group'); render(); break;
+    case 'home': goHome(); break;
     case 'face': openFace(); break;
     case 'bdPrev': { let [y, m] = state.bdYm; m--; if (m < 1) { m = 12; y--; } state.bdYm = [y, m]; state.bdPick = null; render(); break; }
     case 'bdNext': { let [y, m] = state.bdYm; m++; if (m > 12) { m = 1; y++; } state.bdYm = [y, m]; state.bdPick = null; render(); break; }

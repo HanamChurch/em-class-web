@@ -186,7 +186,9 @@
     const already = m => ctx.already(m, S.date);
     const status = (msg, p) => { S.busy = msg; if (p != null) S.progress = p; paintBusy(); };
     function paintBusy() { const b = root.querySelector('#fxBusy'); if (b) { b.querySelector('span').textContent = S.busy || ''; b.querySelector('i').style.width = Math.round((S.progress || 0) * 100) + '%'; } }
-    const top = (title, sub) => `<div class="fx-top"><button id="fxBack" aria-label="뒤로">‹</button><div style="flex:1"><b>${esc(title)}</b><small>${esc(sub)}</small></div></div>`;
+    // 🏠: 이 화면을 닫고 처음 화면으로 (ctx.home 이 있을 때)
+    const top = (title, sub) => `<div class="fx-top"><button id="fxBack" aria-label="뒤로">‹</button><div style="flex:1"><b>${esc(title)}</b><small>${esc(sub)}</small></div>${ctx.home ? '<button id="fxHome" aria-label="처음">🏠</button>' : ''}</div>`;
+    root.addEventListener('click', e => { if (e.target.closest('#fxHome')) { back(); ctx.home(); } });
 
     // ── 처음: 예배 · 날짜 · 실시간 / 사진·동영상 ──
     function paintStart() {
