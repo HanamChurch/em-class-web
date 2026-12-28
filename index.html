@@ -66,6 +66,14 @@ input, textarea, select { font: inherit; color: inherit; }
 #intro .att-note { font-size: 12px; opacity: .7; }
 #intro .gear { position: absolute; right: 10px; top: calc(var(--safe-top) + 10px); padding: 10px; z-index: 2; }
 #intro .gear.find { right: 58px; }
+/* EM CLASS 제목은 왼쪽 위에 작게 (웹 1.19.0) */
+/* 교회 로고를 해 자리에: 첫 언덕(37%) 위로 떠오르듯, 언덕 그림(.art)이 아래쪽을 조금 가림 */
+#intro .sun-logo { --s: min(30vw, 30vh, 150px); position: absolute; left: calc(50% - var(--s) / 2); top: calc(36.5% - var(--s) * 1.02); width: var(--s); height: var(--s);
+  border-radius: 50%; box-shadow: 0 0 0 4px rgba(255,233,176,.55), 0 0 40px 12px rgba(255,227,163,.55); pointer-events: none; }
+#intro .art { z-index: 1; }
+#intro .inner { z-index: 2; }
+#intro h1.brand { position: absolute; left: 18px; top: calc(var(--safe-top) + 20px); margin: 0; font-size: 18px; font-weight: 900; letter-spacing: .3px; color: #fff; z-index: 2; }
+#intro h1.brand small { font-size: 12px; opacity: .75; font-weight: 700; }
 #intro .sres { text-align: left; color: var(--text); }
 #intro .search input { color: var(--text); font-size: 16px; }
 #intro .sres h3.sec { color: #FFE9B0; }
@@ -78,6 +86,10 @@ input, textarea, select { font: inherit; color: inherit; }
 header { background: linear-gradient(120deg, var(--navy), var(--indigo)); color: #fff; padding: calc(var(--safe-top) + 12px) 16px 14px; }
 header .row { display: flex; align-items: center; gap: 8px; }
 header h1 { margin: 0; font-size: 22px; font-weight: 700; flex: 1; }
+/* 제목 왼쪽 교회 로고: 누르면 처음 화면 (웹 1.19.0) */
+.home-logo { background: none; border: 0; padding: 0; margin-right: 8px; cursor: pointer; line-height: 0; flex: none; }
+.home-logo img { width: 34px; height: 34px; border-radius: 50%; display: block; }
+#intro .logo.church { border-radius: 50%; }
 header .sub { font-size: 12.5px; opacity: .78; margin-top: 2px; }
 .badge { font-size: 12px; font-weight: 700; padding: 3px 9px; border-radius: 10px; background: rgba(255,255,255,.18); white-space: nowrap; }
 .icon-btn { padding: 6px; display: inline-flex; }
@@ -219,10 +231,9 @@ table.grid th:first-child, table.grid td:first-child { text-align: left; positio
 
 <!-- 첫 화면 -->
 <div id="intro">
+  <img class="sun-logo" src="logo.png" alt="HANAM GLOBAL CHURCH">
   <svg class="art" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
     <defs><radialGradient id="glow"><stop offset="0" stop-color="#FFE3A3" stop-opacity=".75"/><stop offset="1" stop-color="#FFE3A3" stop-opacity="0"/></radialGradient></defs>
-    <ellipse cx="50" cy="34" rx="45" ry="22" fill="url(#glow)"/>
-    <ellipse cx="50" cy="34" rx="11" ry="6" fill="#FFE9B0"/>
     <path d="M0 37 Q 25 33 50 37 T 100 36 V100 H0Z" fill="#6A3F7C"/>
     <path d="M0 41 Q 30 37.5 60 41 T 100 40 V100 H0Z" fill="#3E2A5E"/>
     <rect x="79.6" y="35.4" width=".8" height="6" fill="#241A3D"/><rect x="78.3" y="36.9" width="3.4" height=".7" fill="#241A3D"/>
@@ -230,9 +241,9 @@ table.grid th:first-child, table.grid td:first-child { text-align: left; positio
   </svg>
   <button class="gear find icon-btn" id="introSearch" aria-label="전체 검색"><svg viewBox="0 0 24 24" style="fill:#fff"><path d="M15.5 14h-.8l-.3-.3A6.5 6.5 0 1 0 14 15.5l.3.3v.8l5 5 1.5-1.5-5-5zm-6 0a4.5 4.5 0 1 1 0-9 4.5 4.5 0 0 1 0 9z"/></svg></button>
   <button class="gear icon-btn" id="introGear" aria-label="설정"><svg viewBox="0 0 24 24" style="fill:#fff"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg></button>
+  <h1 class="brand">EM CLASS <small id="ver"></small></h1>
   <div class="inner">
-    <svg class="logo" viewBox="0 0 108 108" aria-hidden="true"><circle cx="54" cy="54" r="29" fill="none" stroke="#F5B700" stroke-width="2.5"/><path fill="#fff" d="M50.5 33h7v12h11v7h-11v23h-7V52h-11v-7h11z"/><path fill="#FFE27A" d="M70 31l1.6 5.4L77 38l-5.4 1.6L70 45l-1.6-5.4L63 38l5.4-1.6z"/></svg>
-    <h1>EM CLASS <small id="ver"></small></h1>
+    <div style="height:150px"></div>
     <div class="pick" id="pick"></div>
   </div>
 </div>
@@ -247,7 +258,7 @@ table.grid th:first-child, table.grid td:first-child { text-align: left; positio
 
 <script>
 'use strict';
-const APP_VERSION = '1.18.0';
+const APP_VERSION = '1.19.0';
 const SHARED_PATH = 'shared/class-data.json';
 const ADULTS_PATH = 'shared/adults.json'; // 성인 명단 (안드로이드 AdultFile 과 같은 형식)
 const ROSTER_PATH = 'roster.json';
@@ -1008,7 +1019,7 @@ function render() {
 }
 function header(title, sub, extra = '') {
   const n = state.group === 'ADULTS' ? { ko: '성인', en: 'Adults' } : state.group === 'HG' ? { ko: 'HG', en: 'Adult' } : state.group === 'ALL' ? { ko: '전체', en: 'All' } : state.group === 'BDAY' ? { ko: '생일', en: 'Birthday' } : className(state.group);
-  return `<div class="row"><h1>${esc(title)}</h1><span class="badge">${esc(n.ko)} · ${esc(n.en)}</span>
+  return `<div class="row"><button class="home-logo" data-act="home" aria-label="처음 화면으로"><img src="logo.png" alt=""></button><h1>${esc(title)}</h1><span class="badge">${esc(n.ko)} · ${esc(n.en)}</span>
     <button class="icon-btn" data-act="settings" aria-label="설정">${svg('menu')}</button></div>
     ${sub ? `<div class="sub">${esc(sub)}</div>` : ''}${extra}`;
 }
@@ -1067,7 +1078,7 @@ function matchesQuery(q, ...fields) {
 /** 첫 화면 🔍: 모든 반 학생과 성인을 한 번에 찾기. 누르면 정보 창 */
 function searchHtml() {
   const q = state.searchQuery;
-  let html = `<div class="intro-back"><button data-intro="home">‹ 처음</button><h2>전체 검색</h2></div>
+  let html = `<div class="intro-back"><button class="home-logo" data-intro="home" aria-label="처음 화면으로"><img src="logo.png" alt=""></button><button data-intro="home">‹ 처음</button><h2>전체 검색</h2></div>
     <div class="search"><span>🔍</span><input id="allSearch" placeholder="이름·학교·전화번호·자녀 이름" value="${esc(q)}" autocomplete="off"></div>
     <div class="sres"><button class="chip ${state.searchInactive ? 'on' : ''}" data-act="searchInactive">비활성 포함</button>`;
   if (!q.trim()) return html + `<div class="empty">찾을 이름이나 학교, 전화번호를 입력하세요.<br>모든 반 학생과 성인을 함께 찾아요.</div></div>`;
@@ -1160,7 +1171,7 @@ function attendanceHtml() {
   const ready = !!state.shared;
   const n = attendanceCount(d);
   const v = k => ready ? ({ total: n.total, hgKids: n.hgKids, hgAdult: n.hgAdult, kids: n.kids.length, adults: n.adults.length + n.extra })[k] + '명' : '–';
-  return `<div class="intro-back"><button data-intro="home">‹ 처음</button><h2>참석현황</h2></div>
+  return `<div class="intro-back"><button class="home-logo" data-intro="home" aria-label="처음 화면으로"><img src="logo.png" alt=""></button><button data-intro="home">‹ 처음</button><h2>참석현황</h2></div>
     <div class="att-date"><button data-act="attPrev" aria-label="지난주">‹</button>
       <div class="lbl">${esc(d.slice(0, 4))}년 ${fmtMD(d)}<small>눌러서 날짜 바꾸기</small><input type="date" id="attDate" value="${d}"></div>
       <button data-act="attNext" aria-label="다음 주">›</button></div>
@@ -1173,7 +1184,7 @@ function attendanceHtml() {
 /** 처음 화면 '출석체크': 명단으로 체크(전체 · HG Kids · HG Adult)와 사진으로 출석 · 실시간 출석 (웹 1.18.0) */
 function checkHtml() {
   const btn = (kind, c, nm, en) => `<button class="class-btn" style="--c:${c}" data-attcheck="${kind}"><span class="dot"></span><span><div class="nm">${nm}</div><div class="en">${en}</div></span><span class="n">›</span></button>`;
-  return `<div class="intro-back"><button data-intro="home">‹ 처음</button><h2>출석체크</h2></div>
+  return `<div class="intro-back"><button class="home-logo" data-intro="home" aria-label="처음 화면으로"><img src="logo.png" alt=""></button><button data-intro="home">‹ 처음</button><h2>출석체크</h2></div>
     <div class="hg-sec">명단으로 체크</div>
     ${btn('total', '#FFE9B0', '전체', '아이들 · 성인 · HG Adult')}
     ${btn('hgKids', '#8AB6FF', 'HG Kids', '아이들 + 성인')}
@@ -1244,7 +1255,7 @@ function attendanceCheck(kind) {
       markAdultsDirty(); render();
     } else hgUpdate(cur => ({ ...cur, attend: m.on ? cur.attend.filter(x => !(x.d === d && x.a === m.hg)) : [...cur.attend, { d, a: m.hg }] }));
   };
-  dialog(`<div class="row" style="align-items:center"><h3 id="ckT" class="grow" style="margin:0"></h3><button class="btn ghost" id="ckHome" aria-label="처음">🏠</button></div><div class="row" style="gap:6px;align-items:center"><button class="btn ghost" id="ckPrev" aria-label="지난주">‹</button><b class="grow" id="ckD" style="text-align:center"></b><button class="btn ghost" id="ckNext" aria-label="다음 주">›</button></div>
+  dialog(`<div class="row" style="align-items:center"><button class="home-logo" id="ckHome" aria-label="처음 화면으로"><img src="logo.png" alt=""></button><h3 id="ckT" class="grow" style="margin:0"></h3></div><div class="row" style="gap:6px;align-items:center"><button class="btn ghost" id="ckPrev" aria-label="지난주">‹</button><b class="grow" id="ckD" style="text-align:center"></b><button class="btn ghost" id="ckNext" aria-label="다음 주">›</button></div>
     <input id="ckQ" placeholder="이름 · 반 검색" style="width:100%;margin:8px 0;padding:8px;border-radius:8px;border:1px solid var(--line, #ccc)">
     <div class="row" id="ckF" style="gap:6px;flex-wrap:wrap"></div>
     <div id="ckL" style="margin:8px 0;max-height:52vh;overflow:auto"></div>
@@ -1371,7 +1382,7 @@ async function openFace(opts = {}) {
 }
 
 function classesHtml(counts) {
-  let html = '<div class="intro-back"><button data-intro="home">‹ 처음</button><h2>반을 선택하세요</h2></div><div class="hg-sec">HG Kids</div>';
+  let html = '<div class="intro-back"><button class="home-logo" data-intro="home" aria-label="처음 화면으로"><img src="logo.png" alt=""></button><button data-intro="home">‹ 처음</button><h2>반을 선택하세요</h2></div><div class="hg-sec">HG Kids</div>';
   for (const c of CLASSES) {
     const n = counts[c.id] || 0;
     if (c.id === 'UNASSIGNED' && !n) continue;
