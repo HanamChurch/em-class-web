@@ -1,6 +1,6 @@
 // EM CLASS 웹: 화면 파일만 저장해 두고(오프라인에서도 열림), GitHub 데이터는 항상 네트워크로 받는다.
 // index.html 의 APP_VERSION 과 같게 올릴 것.
-const APP_CACHE_VERSION = '1.20.0';
+const APP_CACHE_VERSION = '1.21.0';
 const CACHE = 'emclass-web-' + APP_CACHE_VERSION;
 // 얼굴 인식 부품(face/ 아래, 약 8MB)은 버전이 바뀌어도 다시 받지 않게 따로 보관. 부품을 바꾸면 FACE_CACHE 이름을 올릴 것
 const FACE_CACHE = 'emclass-face-1';

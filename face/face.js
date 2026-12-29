@@ -6,7 +6,7 @@
   'use strict';
   const BASE = new URL('.', document.currentScript.src).href; // .../face/
   // 기준값: face-api 특징값(길이 1로 맞춤)의 코사인 유사도. 같은 사람 0.88~0.97, 다른 사람 0.80 이하가 보통
-  const SURE = 0.87, MAYBE = 0.80, GAP = 0.02, SAME = 0.88, MAX_OTHERS = 40;
+  const SURE = 0.87, MAYBE = 0.80, GAP = 0.02, SAME = 0.88, MAX_OTHERS = 40, MAX_SHOWN = 5;
   const MIN_FACE = 36; // 이보다 작은 얼굴(px)은 '작은 얼굴'
   let api = null;
 
@@ -90,10 +90,24 @@
     const matched = new Map();
     guesses.filter(g => g.sure).forEach(g => { const c = matched.get(g.id); if (!c || g.score > c.score) matched.set(g.id, g); });
     const embOf = new Map(hits.map(h => [h.photo + ':' + h.face, h.emb]));
-    const distinct = list => { const kept = []; for (const g of list) { const e = embOf.get(g.photo + ':' + g.face); if (!kept.some(k => sim(e, embOf.get(k.photo + ':' + k.face)) >= SAME)) kept.push(g); } return kept; };
+    // 같은 사람이 다른 사진(장면)에도 찍힌 얼굴: 대표 얼굴 key → 나머지 (대표 포함 MAX_SHOWN 개까지, 웹 1.21.0)
+    const more = new Map(), keyOf = g => g.photo + ':' + g.face;
+    const pickMore = (rep, others) => {
+      const o = others.filter(g => g !== rep).sort((a, b) => b.score - a.score), seen = new Set([rep.photo]);
+      const first = o.filter(g => !seen.has(g.photo) && seen.add(g.photo));
+      return [...first, ...o.filter(g => !first.includes(g))].slice(0, MAX_SHOWN - 1);
+    };
+    matched.forEach((rep, id) => {
+      const same = guesses.filter(g => g.id === id && g !== rep);
+      const sure = pickMore(rep, same.filter(g => g.sure));
+      const list = [...sure, ...pickMore(rep, same.filter(g => !g.sure)).slice(0, MAX_SHOWN - 1 - sure.length)];
+      if (list.length) more.set(keyOf(rep), list);
+    });
+    const distinct = list => { const kept = []; for (const g of list) { const e = embOf.get(keyOf(g)); const k = kept.find(k => sim(e, embOf.get(keyOf(k))) >= SAME);
+      if (!k) kept.push(g); else { const l = more.get(keyOf(k)) || more.set(keyOf(k), []).get(keyOf(k)); if (l.length < MAX_SHOWN - 1) l.push(g); } } return kept; };
     const unsure = distinct(guesses.filter(g => !g.sure && g.id && !matched.has(g.id)).sort((a, b) => b.score - a.score));
     const unknown = distinct(guesses.filter(g => !g.id));
-    return { matched, unsure, unknown };
+    return { matched, unsure, unknown, more };
   }
 
   /** 실시간: 장면마다 얼굴을 모음 (안드로이드 LiveCollector 와 같음) */
@@ -137,6 +151,8 @@
   #fx .fx-face .grow { flex: 1; min-width: 0; } #fx .fx-face .nm { font-weight: 700; font-size: 16px; } #fx .fx-face .sub { font-size: 12px; color: var(--sub, #5f6577); }
   #fx .fx-badge { font-size: 12px; font-weight: 700; padding: 3px 8px; border-radius: 8px; white-space: nowrap; }
   #fx .ok { color: #2e7d32; background: rgba(46,125,50,.12); } #fx .need { color: #e65100; background: rgba(230,81,0,.12); } #fx .gone { color: #757575; background: rgba(117,117,117,.12); }
+  #fx .wait { color: #1565c0; background: rgba(21,101,192,.12); }
+  #fx .fx-more { display: flex; gap: 6px; flex-wrap: wrap; } #fx .fx-more img.t { width: 52px; height: 52px; border-radius: 10px; object-fit: cover; }
   #fx .fx-acts { display: flex; gap: 6px; justify-content: flex-end; margin-top: 6px; }
   #fx .fx-acts button { border: 1px solid #c5c8d4; background: #fff; border-radius: 9px; padding: 6px 12px; font-size: 14px; cursor: pointer; }
   #fx .fx-acts button.on { background: #e8eaf6; border-color: var(--indigo, #3949ab); font-weight: 700; }
@@ -333,10 +349,12 @@
     function showOutcome(hits, rs, noFace, photos, failed, live) {
       const r = match(hits, rs);
       const faceOf = new Map(hits.map(h => [h.photo + ':' + h.face, h]));
-      const row = g => ({ g, key: g.photo + ':' + g.face, face: faceOf.get(g.photo + ':' + g.face) });
+      const row = g => ({ g, key: g.photo + ':' + g.face, face: faceOf.get(g.photo + ':' + g.face),
+        more: (r.more.get(g.photo + ':' + g.face) || []).map(x => faceOf.get(x.photo + ':' + x.face)).filter(Boolean) });
       const matched = [...r.matched].map(([id, g]) => [byId.get(id), row(g)]).filter(x => x[0])
         .sort((a, b) => (a[0].kid === b[0].kid ? 0 : a[0].kid ? -1 : 1) || a[0].group.localeCompare(b[0].group, 'ko') || a[0].name.localeCompare(b[0].name, 'ko'));
-      S.checked = new Map(matched.map(([m]) => [m.id, !already(m)])); S.chosen = new Map(); S.dismissed = new Set();
+      // 처음엔 아무것도 고르지 않은 상태 (웹 1.21.0): 사람마다 직접 채택 · 변경 · 삭제
+      S.checked = new Map(); S.chosen = new Map(); S.dismissed = new Set();
       S.outcome = { matched, unsure: r.unsure.map(row), unknown: r.unknown.map(row), photos, failed, noFace, refs: rs.length, live };
       paintOutcome();
     }
@@ -348,27 +366,29 @@
       const unknown = o.unknown.filter(rw => !ch.has(rw.key) && !dm.has(rw.key));
       const gone = [...o.unsure, ...o.unknown].filter(rw => !ch.has(rw.key) && dm.has(rw.key));
       const adopted = matchedRows.filter(([m]) => ck.get(m.id) || already(m)).length + picked.length;
-      const deleted = matchedRows.filter(([m]) => !ck.get(m.id) && !already(m)).length + gone.length;
-      const need = unsure.length + unknown.length;
+      const deleted = matchedRows.filter(([m]) => ck.get(m.id) === false && !already(m)).length + gone.length;
+      const undecided = matchedRows.filter(([m]) => !ck.has(m.id) && !already(m)).length;
+      const need = unsure.length + unknown.length + undecided;
       const ids = new Set(); matchedRows.forEach(([m]) => { if (ck.get(m.id)) ids.add(m.id); }); picked.forEach(([, m]) => ids.add(m.id));
       const targets = [...ids].map(id => byId.get(id)).filter(m => m && !already(m));
       const pct = s => Math.round(s * 100) + '%';
       const card = (rw, m, badge, sub, acts) => `<div class="fx-card"><div class="fx-face"><img class="t" src="${rw.face.thumb}" alt="">${m ? m.avatar() : ''}
-        <div class="grow"><div class="nm">${esc(m?.name || '?')}</div><div class="sub">${esc(sub)}</div></div><span class="fx-badge ${badge[1]}">${badge[0]}</span></div><div class="fx-acts">${acts}</div></div>`;
+        <div class="grow"><div class="nm">${esc(m?.name || '?')}</div><div class="sub">${esc(sub)}</div></div><span class="fx-badge ${badge[1]}">${badge[0]}</span></div>
+        ${rw.more?.length ? `<div class="fx-muted" style="margin:6px 0 2px">다른 사진에서도 ${rw.more.length}장</div><div class="fx-more">${rw.more.map(f => `<img class="t" src="${f.thumb}" alt="">`).join('')}</div>` : ''}<div class="fx-acts">${acts}</div></div>`;
       const btn = (act, key, label, on, dis) => `<button data-a="${act}" data-k="${esc(key)}" class="${on ? 'on' : ''}" ${dis ? 'disabled' : ''}>${on && act === 'adopt' ? '✓ ' : ''}${label}</button>`;
       const trio = (key, adopted, deleted, enabled, adoptOk = true) => btn('adopt', key, '채택', adopted, !enabled || !adoptOk) + btn('change', key, '변경', false, !enabled) + btn('del', key, '삭제', deleted, !enabled);
       let h = `<div class="fx-muted">${o.live ? `실시간 카메라 · 장면 ${o.photos}개` : `사진·동영상 ${o.photos}개`} · 비교한 명단 ${o.refs}명${o.failed ? ` · 못 연 파일 ${o.failed}개` : ''}</div>
         <div class="fx-card fx-count"><div><b style="color:#2e7d32">${adopted}</b>채택</div><div><b style="color:#e65100">${need}</b>확인 필요</div><div><b style="color:#757575">${deleted}</b>삭제</div></div>
-        <div class="fx-muted">사람마다 채택 · 변경 · 삭제를 골라 주세요. 채택한 사람만 '출석 반영'으로 들어가요.</div>
+        <div class="fx-muted">사람마다 채택 · 변경 · 삭제를 골라 주세요. 채택한 사람만 '출석 반영'으로 들어가요.${undecided ? ` (인식된 사람 중 아직 안 고른 ${undecided}명은 확인 필요로 세요)` : ''}</div>
         <div class="fx-sec">인식된 사람 ${matchedRows.length + picked.length}명</div>`;
       if (!matchedRows.length && !picked.length) h += `<div class="fx-muted">아직 맞은 사람이 없어요. 아래 '확인 필요'에서 채택하거나 이름을 골라 주세요.</div>`;
       matchedRows.forEach(([m, rw]) => {
-        const done = already(m), on = !!ck.get(m.id);
-        h += card(rw, m, done ? ['이미 출석', 'ok'] : on ? ['✓ 채택', 'ok'] : ['삭제', 'gone'], `${m.group} · ${pct(rw.g.score)}${done ? ' · 이미 출석' : ''}`, trio('m:' + m.id, on || done, !on && !done, !done));
+        const done = already(m), on = ck.get(m.id) === true, off = ck.get(m.id) === false;
+        h += card(rw, m, done ? ['이미 출석', 'ok'] : on ? ['✓ 채택', 'ok'] : off ? ['삭제', 'gone'] : ['고르기 전', 'wait'], `${m.group} · ${pct(rw.g.score)}${done ? ' · 이미 출석' : ''}`, trio('m:' + m.id, on || done, off && !done, !done));
       });
       picked.forEach(([rw, m]) => { const done = already(m); h += card(rw, m, done ? ['이미 출석', 'ok'] : ['✓ 채택', 'ok'], `${m.group} · 직접 고름${done ? ' · 이미 출석' : ''}`, trio('p:' + rw.key, true, false, true)); });
-      if (need) {
-        h += `<div class="fx-sec">확인 필요 ${need}개</div>`;
+      if (unsure.length + unknown.length) {
+        h += `<div class="fx-sec">확인 필요 ${unsure.length + unknown.length}개</div>`;
         unsure.forEach(rw => { const hint = byId.get(rw.g.id); h += card(rw, hint, ['확인 필요', 'need'], hint ? `${hint.group} · ${pct(rw.g.score)}? 닮았어요` : '', trio('u:' + rw.key, false, false, true, !!hint)); });
         unknown.forEach(rw => { h += card(rw, null, ['확인 필요', 'need'], rw.face.small ? "얼굴이 작아요 · 명단에서 못 찾음" : "명단에서 못 찾음 · '변경'으로 이름 고르기", trio('n:' + rw.key, false, false, true, false)); });
       }
